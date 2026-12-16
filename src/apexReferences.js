@@ -32,9 +32,13 @@ class ReferenceCollector {
         this.declared = [];
         this.calls = [];
         this.varTypes = new Map();
+        this.names = new Map();
     }
     store( target, name, kind ) {
         const key = name.toLowerCase();
+        if( ! this.names.has( key ) ) {
+            this.names.set( key, name );
+        }
         if( ! target.has( key ) ) {
             target.set( key, new Set() );
         }
@@ -204,7 +208,7 @@ class ReferenceCollector {
         } );
         return {
             all: this.all, direct: this.direct, methods: this.methods
-            , declared: this.declared, calls: this.calls
+            , declared: this.declared, calls: this.calls, names: this.names
         };
     }
 }
