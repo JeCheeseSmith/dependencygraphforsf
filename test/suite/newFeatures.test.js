@@ -45,7 +45,7 @@ suite('Packaged flow filtering', () => {
         DependencyGraph.createGraph(SUITE_FOLDER, null, ['--flow']);
         const graph = readAndDeleteGraph(SUITE_FOLDER);
         assert.ok(
-            graph.includes('MainFlow-FLOW(MainFlow FLOW) --> SubFlow-FLOW'),
+            graph.includes('MainFlow-FLOW(MainFlow FLOW) -->|nests| SubFlow-FLOW'),
             'expected MainFlow → SubFlow edge'
         );
         assert.ok(
@@ -64,7 +64,7 @@ suite('sfdx-project.json multi-folder discovery', () => {
         const graph = readAndDeleteGraph(SFDX_PROJECT_FOLDER);
         // AlphaClass lives in pkg-one/main/default, BetaClass in pkg-two (no main/default)
         assert.ok(
-            graph.includes('AlphaClass-CLASS(AlphaClass CLASS) --> BetaClass-CLASS'),
+            graph.includes('AlphaClass-CLASS(AlphaClass CLASS) -->|calls| BetaClass-CLASS'),
             'expected cross-package AlphaClass → BetaClass edge'
         );
     });

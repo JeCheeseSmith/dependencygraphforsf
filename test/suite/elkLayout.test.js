@@ -48,7 +48,7 @@ suite('Floating edgeless nodes', () => {
         DependencyGraph.createGraph(SUITE_FOLDER, null, ['--classes']);
         const graph = readAndDeleteGraph();
         // LeafA is referenced by HubClass (a class): stays in the diagram...
-        assert.ok(graph.includes('HubClass-CLASS(HubClass CLASS) --> LeafA-CLASS'));
+        assert.ok(graph.includes('HubClass-CLASS(HubClass CLASS) -->|calls| LeafA-CLASS'));
         // ...and is therefore NOT in the footer
         const footer = graph.match(/<div id="independentItems">.*?<\/div>/s);
         assert.ok(footer && !footer[0].includes('LeafA CLASS'),

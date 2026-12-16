@@ -24,11 +24,11 @@ suite('Class graph integration', () => {
         const graph = readAndDeleteGraph();
         assert.ok(graph.length > 0, 'graph HTML should not be empty');
         assert.ok(
-            graph.includes('TopLevelClass-CLASS(TopLevelClass CLASS) --> RightClass-CLASS(RightClass CLASS'),
+            graph.includes('TopLevelClass-CLASS(TopLevelClass CLASS) -->|calls| RightClass-CLASS(RightClass CLASS'),
             'expected TopLevelClass → RightClass edge'
         );
         assert.ok(
-            graph.includes('TopLevelClass-CLASS(TopLevelClass CLASS) --> LeftClass-CLASS(LeftClass CLASS'),
+            graph.includes('TopLevelClass-CLASS(TopLevelClass CLASS) -->|calls| LeftClass-CLASS(LeftClass CLASS'),
             'expected TopLevelClass → LeftClass edge'
         );
     });
@@ -110,7 +110,7 @@ suite('LWC graph integration', () => {
             'cross-type Apex dependency should appear as a reference target'
         );
         assert.ok(
-            graph.includes('myComponent-LWC(myComponent LWC) --> TopLevelClass-CLASS'),
+            graph.includes('myComponent-LWC(myComponent LWC) -->|imports| TopLevelClass-CLASS'),
             'expected myComponent → TopLevelClass edge'
         );
     });

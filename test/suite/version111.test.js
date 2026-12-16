@@ -46,12 +46,8 @@ suite('Flow invocable Apex detection', () => {
         DependencyGraph.createGraph(SUITE_FOLDER, null, ['--flow']);
         const graph = readAndDeleteGraph();
         assert.ok(
-            graph.includes('InvocableFlow-FLOW(InvocableFlow FLOW) --> TopLevelClass-CLASS'),
+            graph.includes('InvocableFlow-FLOW(InvocableFlow FLOW) -->|calls| TopLevelClass-CLASS'),
             'expected InvocableFlow → TopLevelClass edge'
-        );
-        assert.ok(
-            graph.includes('invocable action'),
-            'expected the invocable action label on the class node'
         );
     });
 });
@@ -74,7 +70,7 @@ suite('Trigger sObject mapping', () => {
         DependencyGraph.createGraph(SUITE_FOLDER, null, ['--trigger']);
         const graph = readAndDeleteGraph();
         assert.ok(
-            graph.includes('AccountUpdater-TRIGGER(AccountUpdater TRIGGER) --> TopLevelClass-CLASS'),
+            graph.includes('AccountUpdater-TRIGGER(AccountUpdater TRIGGER) -->|calls| TopLevelClass-CLASS'),
             'expected AccountUpdater → TopLevelClass edge'
         );
     });
@@ -117,8 +113,8 @@ suite('Circular dependency detection', () => {
     test('cycle edges appear in both directions', () => {
         DependencyGraph.createGraph(SUITE_FOLDER, null, ['--classes']);
         const graph = readAndDeleteGraph();
-        assert.ok(graph.includes('CycleAClass-CLASS(CycleAClass CLASS) --> CycleBClass-CLASS'));
-        assert.ok(graph.includes('CycleBClass-CLASS(CycleBClass CLASS) --> CycleAClass-CLASS'));
+        assert.ok(graph.includes('CycleAClass-CLASS(CycleAClass CLASS) -->|calls| CycleBClass-CLASS'));
+        assert.ok(graph.includes('CycleBClass-CLASS(CycleBClass CLASS) -->|calls| CycleAClass-CLASS'));
     });
 });
 
@@ -237,14 +233,14 @@ suite('Multi-selection graph', () => {
         DependencyGraph.createGraph(SUITE_FOLDER, null, ['--classes'], multiItems);
         const graph = readAndDeleteGraph();
         assert.ok(
-            graph.includes('TopLevelClass-CLASS(TopLevelClass CLASS) --> RightClass-CLASS'),
+            graph.includes('TopLevelClass-CLASS(TopLevelClass CLASS) -->|calls| RightClass-CLASS'),
             'expected the edge between the two selected items'
         );
         // exhaustive: dependencies of the selected items come along...
         assert.ok(graph.includes('LeftClass-CLASS'), 'dependency of a selected item must be included');
         // ...including cross-type dependents
         assert.ok(
-            graph.includes('myComponent-LWC(myComponent LWC) --> TopLevelClass-CLASS'),
+            graph.includes('myComponent-LWC(myComponent LWC) -->|imports| TopLevelClass-CLASS'),
             'cross-type dependent of a selected item must be included'
         );
         // but unrelated items stay out
@@ -266,7 +262,7 @@ suite('Multi-selection graph', () => {
         ]);
         const graph = readAndDeleteGraph();
         assert.ok(
-            graph.includes('myComponent-LWC(myComponent LWC) --> TopLevelClass-CLASS'),
+            graph.includes('myComponent-LWC(myComponent LWC) -->|imports| TopLevelClass-CLASS'),
             'expected the cross-type edge between selected items'
         );
     });
@@ -281,11 +277,11 @@ suite('Multi-selection graph', () => {
         ]);
         const graph = readAndDeleteGraph();
         assert.ok(
-            graph.includes('myComponent-LWC(myComponent LWC) --> TopLevelClass-CLASS'),
+            graph.includes('myComponent-LWC(myComponent LWC) -->|imports| TopLevelClass-CLASS'),
             'LWC seed renders with its cross-type dependency'
         );
         assert.ok(
-            graph.includes('TopLevelClass-CLASS(TopLevelClass CLASS) --> RightClass-CLASS'),
+            graph.includes('TopLevelClass-CLASS(TopLevelClass CLASS) -->|calls| RightClass-CLASS'),
             'class seed renders via its inbound edge despite the --lwc flag'
         );
         assert.ok(
@@ -466,35 +462,79 @@ suite('Apex parser references', () => {
     const { parseApexReferences } = require('../../src/apexReferences.js');
 
     test('comments, strings and look-alike names are not references', () => {
-        const refs = parseApexReferences(
+        const { all } = parseApexReferences(
             "public class A { // Hidden.call()\n String s = 'Ghost.call()';\n"
             + ' void run() { AccountHelper.go(); } }', false);
-        assert.ok(refs.has('accounthelper'));
-        assert.ok(!refs.has('account'), 'prefix of another name');
-        assert.ok(!refs.has('hidden'), 'comment');
-        assert.ok(!refs.has('ghost'), 'string literal');
+        assert.ok(all.has('accounthelper'));
+        assert.ok(!all.has('account'), 'prefix of another name');
+        assert.ok(!all.has('hidden'), 'comment');
+        assert.ok(!all.has('ghost'), 'string literal');
     });
 
-    test('detects instantiation, static calls, constants, types and flows', () => {
-        const refs = parseApexReferences(
-            'public class A extends Base { void run(Svc v) { Util.doIt(); Consts.MAX; v.go();'
+    test('classifies references by kind', () => {
+        const { all, direct, methods } = parseApexReferences(
+            'public class A extends Base implements Iface { Held h; Outer.Inner o;'
+            + ' void run(Svc v) { Util.doIt(); Consts.MAX; v.go();'
             + ' List<Gen> l = new List<Gen>(); Thing t = new Thing();'
             + ' Flow.Interview.MyFlow f = new Flow.Interview.MyFlow(null); } }', false);
-        assert.ok(refs.get('util').has('doIt'));
-        assert.ok(refs.get('consts').has('reference'));
-        assert.ok(refs.get('thing').has('instantiation'));
-        assert.ok(refs.get('gen').has('type'));
-        assert.ok(refs.get('base').has('type'));
-        assert.ok(refs.get('myflow').has('flow'));
-        assert.ok(!refs.has('v'), 'variables are not class references');
+        assert.ok(all.get('util').has('calls'));
+        assert.ok(all.get('consts').has('uses'));
+        assert.ok(all.get('thing').has('calls'));
+        assert.ok(all.get('gen').has('uses'));
+        assert.ok(all.get('base').has('extends'));
+        assert.ok(all.get('iface').has('implements'));
+        assert.ok(all.get('held').has('contains'));
+        assert.ok(all.get('outer').has('nests'));
+        assert.ok(all.get('myflow').has('calls'));
+        assert.ok(!all.has('v'), 'variables are not class references');
+        assert.ok(direct.get('base').has('extends'));
+        assert.ok(!direct.has('util'), 'method body references are not direct');
+        assert.ok(methods.get('run').get('util').has('calls'));
     });
 
     test('triggers are parsed and unparsable source returns null', () => {
-        const refs = parseApexReferences('trigger T on Account (before insert) { Svc.go(); }', true);
-        assert.ok(refs.get('svc').has('go'));
+        const { all } = parseApexReferences('trigger T on Account (before insert) { Svc.go(); }', true);
+        assert.ok(all.get('svc').has('calls'));
         assert.strictEqual(parseApexReferences('garbage {{{', false), null);
     });
 
+    test('graph labels edges by kind and can show methods as nodes', () => {
+        const os = require('os');
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'depgraph-'));
+        try {
+            const classes = path.join(root, 'force-app', 'main', 'default', 'classes');
+            fs.mkdirSync(classes, { recursive: true });
+            fs.writeFileSync(path.join(classes, 'Child.cls'),
+                'public class Child extends Parent { void run() { Util.go(); } }');
+            fs.writeFileSync(path.join(classes, 'Parent.cls'), 'public virtual class Parent { }');
+            fs.writeFileSync(path.join(classes, 'Util.cls'), 'public class Util { public static void go() {} }');
+            const read = () => {
+                const graphPath = path.join(root, 'dependencyGraph.html');
+                const g = fs.readFileSync(graphPath, 'utf8');
+                fs.unlinkSync(graphPath);
+                return g;
+            };
+            DependencyGraph.createGraph(root, null, ['--classes']);
+            let graph = read();
+            assert.ok(graph.includes('-->|extends| Parent-CLASS'));
+            assert.ok(graph.includes('-->|calls| Util-CLASS'));
+            assert.ok(graph.includes('linkStyle'));
+            const vscode = require('vscode');
+            const config = vscode.workspace.getConfiguration('dependencygraphforsf');
+            return config.update('showMethods', true, vscode.ConfigurationTarget.Global).then(() => {
+                try {
+                    DependencyGraph.createGraph(root, null, ['--classes']);
+                    graph = read();
+                    assert.ok(graph.includes('Child.run()'), 'method node');
+                    assert.ok(/m_\w+\(\["Child\.run\(\)"\]\) -->\|calls\| Util-CLASS/.test(graph));
+                } finally {
+                    return config.update('showMethods', undefined, vscode.ConfigurationTarget.Global);
+                }
+            });
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
     test('graph ignores a class name that only appears in a comment', () => {
         const os = require('os');
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'depgraph-'));
@@ -508,7 +548,7 @@ suite('Apex parser references', () => {
             DependencyGraph.createGraph(root, null, ['--classes']);
             const graphPath = path.join(root, 'dependencyGraph.html');
             const graph = fs.readFileSync(graphPath, 'utf8');
-            assert.ok(graph.includes('Caller-CLASS(Caller CLASS) --> Real-CLASS'));
+            assert.ok(graph.includes('Caller-CLASS(Caller CLASS) -->|calls| Real-CLASS'));
             assert.ok(!graph.includes('--> Callee-CLASS'), 'comment mention must not create an edge');
         } finally {
             fs.rmSync(root, { recursive: true, force: true });

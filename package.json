@@ -109,6 +109,11 @@
 					],
 					"description": "Where to display the generated dependency graph."
 				},
+				"dependencygraphforsf.showMethods": {
+					"type": "boolean",
+					"default": false,
+					"description": "Draw the methods that refer to other items as their own nodes (Class -> method -> referenced item) instead of a single edge from the class. Produces larger graphs."
+				},
 				"dependencygraphforsf.selectedItemDepth": {
 					"type": "integer",
 					"default": 0,

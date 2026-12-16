@@ -18,7 +18,18 @@
 const vscode = require('vscode');
 const fs = require('fs');
 const DisplayGraph = require('./DisplayGraph.js');
-const { parseApexReferences } = require('./apexReferences.js');
+const { parseApexReferences, CALLS, USES, EXTENDS, IMPLEMENTS, CONTAINS, NESTS } = require('./apexReferences.js');
+const IMPORTS = 'imports';
+
+// how each kind of edge is drawn (calls keeps Mermaid's default arrow)
+const EDGE_KIND_STYLES = new Map( [
+    [ IMPORTS, 'stroke:#1565c0,stroke-width:2px' ],
+    [ EXTENDS, 'stroke:#d32f2f,stroke-width:3px' ],
+    [ IMPLEMENTS, 'stroke:#d32f2f,stroke-width:2px,stroke-dasharray: 6 4' ],
+    [ CONTAINS, 'stroke:#2e7d32,stroke-width:2px' ],
+    [ NESTS, 'stroke:#8e24aa,stroke-width:2px,stroke-dasharray: 2 3' ],
+    [ USES, 'stroke:#999999,stroke-width:1px' ]
+] );
 const process = require('process');
 
 let folderDelimiter = '/';
@@ -350,10 +361,14 @@ class ItemData {
         this.filePath = filePath;
         this.referencesSet = new Set();
         this.referencedCount = 0;
-        this.methodReferencesSet = new Set();
         this.additionalInfo = '';
 
-        // names this Apex item refers to, set by scanReferences when the parser succeeded
+        // how this item refers to each target (target uniqueName -> Set of kinds), outside
+        // of methods and per method name
+        this.referenceKinds = new Map();
+        this.methodReferences = new Map();
+
+        // references found by the Apex parser, set by scanReferences when it succeeded
         this.parsedReferences = null;
 
         // this is to display the item in the graph
@@ -391,33 +406,35 @@ class ItemData {
         }
         return fs.readFileSync( aFilePath, 'utf8' );
     }
-    getReferenceSet( theText, className ) {
-        let foundReferences;
-        if( this.parsedReferences ) {
-            let labels = this.parsedReferences.get( className.toLowerCase() );
-            foundReferences = ( labels ? [ ...labels ] : [] );
-        } else {
-            foundReferences = this.itemType.findReference( theText, className );
+    addReference( target, kind, methodName = null ) {
+        // records that this item refers to target in the given way;  references
+        // made from inside a method are kept per method
+        this.referencesSet.add( target );
+        let kindsMap = this.referenceKinds;
+        if( methodName ) {
+            if( ! this.methodReferences.has( methodName ) ) {
+                this.methodReferences.set( methodName, new Map() );
+            }
+            kindsMap = this.methodReferences.get( methodName );
         }
-
-        let methodReferenceSet = new Set();
-        if( foundReferences && foundReferences.length > 0 ) {
-            methodReferenceSet.add( ...foundReferences );
+        if( ! kindsMap.has( target.uniqueName ) ) {
+            kindsMap.set( target.uniqueName, new Set() );
         }
-
-        return methodReferenceSet;
+        kindsMap.get( target.uniqueName ).add( kind );
     }
-    getFormattedMethodReferenceStringList() {
-        if( !this.methodReferencesSet || this.methodReferencesSet.size === 0 ) {
-            return `(${this.displayName})`;
+    getEdgeKinds( target, includeMethodReferences ) {
+        // kinds of the direct edge to target;  when methods are shown as their own
+        // nodes only the references made outside of methods stay on the direct edge
+        let kinds = new Set( this.referenceKinds.get( target.uniqueName ) );
+        if( includeMethodReferences ) {
+            this.methodReferences.forEach( methodKinds => {
+                let found = methodKinds.get( target.uniqueName );
+                if( found ) {
+                    found.forEach( kind => kinds.add( kind ) );
+                }
+            } );
         }
-
-        // concatenate method list with line breaks
-        let methodReferencesText = [...this.methodReferencesSet].reduce( 
-            ( prev, next ) => prev + '<br>' + next, ''
-        );
-
-        return `(${this.displayName}<br>${methodReferencesText})`;
+        return kinds;
     }
 }
 
@@ -501,6 +518,27 @@ function findCycleMembers( crossReferenceMap ) {
     return cycleMembers;
 }
 
+function getTextReferenceKinds( anItem, itemText, className ) {
+    // kinds of reference found by text matching, for items that are not parsed
+    // (LWC, Aura, flows) or Apex that failed to parse
+    const labels = anItem.itemType.findReference( itemText, className ) || [];
+    const kinds = new Set();
+    labels.forEach( label => {
+        if( label === 'controller' || label.startsWith( 'imported' ) ) {
+            kinds.add( IMPORTS );
+        } else if( label === 'reference' || label === 'apex defined type' ) {
+            kinds.add( USES );
+        } else {
+            // instantiation, flow, invocable action or a static method name
+            kinds.add( CALLS );
+        }
+    } );
+    if( kinds.size === 0 ) {
+        kinds.add( USES );
+    }
+    return kinds;
+}
+
 function scanReferences( sourceCodeFolders, graphType, scanAllTypes ) {
     // scans every item's file contents and builds the cross-reference map
     let crossReferenceMap = new Map();
@@ -538,6 +576,7 @@ function scanReferences( sourceCodeFolders, graphType, scanAllTypes ) {
                         && graphType !== CLASSType && graphType !== TRIGGERType ) ) {
 
                 let anItemList = itemTypeMap.get( itemType.type ).itemsList;
+                const sameTypeKind = ( itemType.type === FLOWType ? NESTS : CONTAINS );
                 anItemList.forEach( anItem => {
                     if( ! anItem || anItem.uniqueName === currentItem.uniqueName
                             || ! itemText.includes( anItem.componentName ) ) {
@@ -551,7 +590,7 @@ function scanReferences( sourceCodeFolders, graphType, scanAllTypes ) {
                     crossReferenceMap.set( anItem.uniqueName, anItem );
 
                     // add lwc to the references set of the outer item
-                    currentItem.referencesSet.add( anItem );
+                    currentItem.addReference( anItem, sameTypeKind );
                 } );
             }
 
@@ -567,19 +606,10 @@ function scanReferences( sourceCodeFolders, graphType, scanAllTypes ) {
                 if( innerclass.uniqueName === currentItem.uniqueName ) {
                     return;
                 }
-                const isReferenced = ( currentItem.parsedReferences
-                    ? currentItem.parsedReferences.has( innerclass.name.toLowerCase() )
-                    : itemText.includes( innerclass.componentName ) );
-                if( ! isReferenced ) {
+                const key = innerclass.name.toLowerCase();
+                const parsed = currentItem.parsedReferences;
+                if( parsed ? ! parsed.all.has( key ) : ! itemText.includes( innerclass.componentName ) ) {
                     return;
-                }
-
-                // detect and collect method calls in a set
-                let methodReferencesSet = currentItem.getReferenceSet( itemText, innerclass.name );
-
-                if( methodReferencesSet.size > 0 ) {
-                    // add method to inner class record without duplicates
-                    innerclass.methodReferencesSet.add( ...methodReferencesSet );
                 }
 
                 // increase referenced count
@@ -588,8 +618,17 @@ function scanReferences( sourceCodeFolders, graphType, scanAllTypes ) {
                 // store referenced class in xref map
                 crossReferenceMap.set( innerclass.uniqueName, innerclass );
 
-                // add class to the references set of the outer item
-                currentItem.referencesSet.add( innerclass );
+                // record how the current item refers to the class
+                if( parsed ) {
+                    ( parsed.direct.get( key ) || [] ).forEach( kind => currentItem.addReference( innerclass, kind ) );
+                    parsed.methods.forEach( ( methodRefs, methodName ) => {
+                        ( methodRefs.get( key ) || [] ).forEach(
+                            kind => currentItem.addReference( innerclass, kind, methodName ) );
+                    } );
+                } else {
+                    getTextReferenceKinds( currentItem, itemText, innerclass.name )
+                        .forEach( kind => currentItem.addReference( innerclass, kind ) );
+                }
             } );
 
             // store item in xref map
@@ -607,6 +646,7 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
     const dependencyLimit = config.get( 'dependencyLimit', DEPENDENCY_LIMIT );
     const minConnections = config.get( 'minConnections', 0 );
     const selectedItemDepth = config.get( 'selectedItemDepth', 0 );
+    const showMethods = config.get( 'showMethods', false );
 
     // resolve project root (handles spaces and Windows URL-encoded paths)
     const path = require( 'path' );
@@ -666,6 +706,18 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
     let dependencyCount = 0;
     let clickBindings = new Map();
     let sObjectNodes = new Set();
+    let methodNodes = new Set();
+
+    // Mermaid numbers edges in the order they are defined;  remember which
+    // index belongs to which kind so each kind can be styled
+    let edgeCount = 0;
+    let edgeIndexesByKind = new Map();
+    const addEdgeKind = kind => {
+        if( ! edgeIndexesByKind.has( kind ) ) {
+            edgeIndexesByKind.set( kind, [] );
+        }
+        edgeIndexesByKind.get( kind ).push( edgeCount++ );
+    };
     let linkedNodes = new Set();
     let referencedOnlyCandidates = [];
     let theSelectedItem = crossReferenceMap.get( selectedItemUniqueName );
@@ -785,6 +837,7 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
             let sObject = anItem.additionalInfo;
             sObjectNodes.add( sObject );
             graphDefinition += `${anItem.uniqueName}(${anItem.displayName}) -->|on| sobj_${sObject}[(${sObject})]\n`;
+            edgeCount++;
             linkedNodes.add( anItem.uniqueName );
         }
 
@@ -795,24 +848,66 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
                 return;
             }
 
-            // limit number of elements in graph due to mermaid.js limit
-            if( dependencyCount >= dependencyLimit ) {
-                return;
-            }
-            dependencyCount++;
-
-            // add class dependency to the graph in Mermaid notation
-            let methodList = aReference.getFormattedMethodReferenceStringList();
-
-            // encode flow from a dependant item to a referenced item
-            let dependencyFlow = `${anItem.uniqueName}(${anItem.displayName}) --> ${aReference.uniqueName}${methodList}\n`;
-            graphDefinition += dependencyFlow;
             linkedNodes.add( anItem.uniqueName );
             linkedNodes.add( aReference.uniqueName );
 
             // referenced items also get a click binding
             clickBindings.set( aReference.uniqueName, aReference.filePath );
+
+            // one edge per way the item refers to the target, labeled with that kind
+            // (references made inside methods are drawn through the method nodes instead)
+            anItem.getEdgeKinds( aReference, ! showMethods ).forEach( kind => {
+                // limit number of elements in graph due to mermaid.js limit
+                if( dependencyCount >= dependencyLimit ) {
+                    return;
+                }
+                dependencyCount++;
+
+                graphDefinition += `${anItem.uniqueName}(${anItem.displayName}) -->|${kind}| `
+                                    + `${aReference.uniqueName}(${aReference.displayName})\n`;
+                addEdgeKind( kind );
+            } );
         } );
+
+        // Class -> method -> referenced item
+        if( showMethods ) {
+            anItem.methodReferences.forEach( ( targets, methodName ) => {
+                const methodNode = `m_${anItem.uniqueName}_${methodName}`.replace( /\W/g, '_' );
+                let methodDrawn = false;
+
+                targets.forEach( ( kinds, targetName ) => {
+                    const aReference = crossReferenceMap.get( targetName );
+                    if( ! aReference || ( includedSet && ! includedSet.has( aReference ) ) ) {
+                        return;
+                    }
+                    if( ! methodDrawn ) {
+                        if( dependencyCount >= dependencyLimit ) {
+                            return;
+                        }
+                        dependencyCount++;
+                        graphDefinition += `${anItem.uniqueName}(${anItem.displayName}) --> `
+                                            + `${methodNode}(["${anItem.name}.${methodName}()"])\n`;
+                        edgeCount++;
+                        methodNodes.add( methodNode );
+                        methodDrawn = true;
+                    }
+
+                    linkedNodes.add( anItem.uniqueName );
+                    linkedNodes.add( aReference.uniqueName );
+                    clickBindings.set( aReference.uniqueName, aReference.filePath );
+
+                    kinds.forEach( kind => {
+                        if( dependencyCount >= dependencyLimit ) {
+                            return;
+                        }
+                        dependencyCount++;
+                        graphDefinition += `${methodNode} -->|${kind}| `
+                                            + `${aReference.uniqueName}(${aReference.displayName})\n`;
+                        addEdgeKind( kind );
+                    } );
+                } );
+            } );
+        }
     } );
 
     // items that are referenced only from OUTSIDE this graph (e.g. a class
@@ -841,6 +936,19 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
             + `class ${[...sObjectNodes].map( s => 'sobj_' + s ).join( ',' )} sObjectNode\n`;
     }
 
+    // style method nodes as small grey capsules
+    if( methodNodes.size > 0 ) {
+        graphDefinition += `classDef methodNode fill:#f5f5f5,stroke:#777777,stroke-width:1px;\n`
+            + `class ${[...methodNodes].join( ',' )} methodNode\n`;
+    }
+
+    // draw each kind of edge in its own style
+    edgeIndexesByKind.forEach( ( indexes, kind ) => {
+        if( EDGE_KIND_STYLES.has( kind ) ) {
+            graphDefinition += `linkStyle ${indexes.join( ',' )} ${EDGE_KIND_STYLES.get( kind )}\n`;
+        }
+    } );
+
     // append click directives so nodes open their source file in VS Code
     if( graphDefinition !== '' ) {
         clickBindings.forEach( ( filePath, uniqueName ) => {
@@ -864,7 +972,8 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
     DisplayGraph.displayGraph( graphDefinition, graphTypeDescription, projectFolder
                             , styleSheetList, selectedItemDisplayName, independentItemList
                             , externallyUsedList
-                            , dependencyCount, dependencyLimit, renderedCycleMembers.length );
+                            , dependencyCount, dependencyLimit, renderedCycleMembers.length
+                            , [...edgeIndexesByKind.keys()] );
 }
 
 function createOrphansReport( projectFolder ) {
