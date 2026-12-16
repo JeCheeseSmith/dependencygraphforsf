@@ -17,7 +17,7 @@ Activate with Ctrl + Shift + P or right click a folder or file then select one o
 - **Zoom controls** — +, − and 100% buttons in the toolbar.
 - **Export SVG/PNG** — toolbar buttons save the graph as an image for docs and wikis.
 - **Edge kinds** — every edge is labelled: `imports` (LWC `@salesforce/apex` import, Aura `controller`), `calls` (instantiation or static method call, flow actions), `extends` / `implements` (inheritance), `contains` (field/property types, child components), `nests` (`Outer.Inner` usage, subflows) and `uses` (parameter, local, return types and constants). Each kind has its own colour/line style.
-- **Method nodes** — enable `dependencygraphforsf.showMethods` to draw Class → method → Class instead of a direct class edge.
+- **Method nodes** — with `dependencygraphforsf.showMethods` (default on) each Apex class contains its methods, and a call such as `new B().run()`, `B.run()` or `b.run()` is drawn as method → method (A → A.m() → B.run()). Set it to `false` for direct class edges.
 - **Depth control** — the selected-item graph includes items up to `selectedItemDepth` hops away (default 0 = unlimited, fully recursive); set it to 1 for direct dependencies only.
 - **Multi-selection** — select several files in the Explorer (Cmd/Ctrl-click), right-click and choose "Dependency graph for the selected item(s)". The graph includes every selected item plus its dependencies and dependents of any type (classes, LWCs, flows...), up to `selectedItemDepth` hops away; all selected items are highlighted in red.
 - **Flows calling Apex** — invocable action calls and Apex-defined types in flows are detected and labeled on the edge.
@@ -61,7 +61,7 @@ Open Settings → Extensions → DependencyGraphForSF (or search for `dependency
 |---|---|---|
 | `dependencygraphforsf.layoutEngine` | `dagre` | Layout engine for the graphs. `elk` (Eclipse Layout Kernel) produces more compact layouts with fewer edge crossings — recommended for graphs with hundreds of edges; it loads an extra module from the CDN. |
 | `dependencygraphforsf.renderIn` | `webview` | Where to display the graph: `webview` opens an editor tab inside VS Code; `browser` writes `dependencyGraph.html` to the project root and opens the default browser. |
-| `dependencygraphforsf.showMethods` | `false` | Draw referencing methods as nodes (Class → method → Class). |
+| `dependencygraphforsf.showMethods` | `true` | Draw methods as nodes (Class → method → method/Class); `false` gives plain class-to-class edges. |
 | `dependencygraphforsf.selectedItemDepth` | `0` | How many hops away from the selected item to include. `0` is unlimited (recursive); `1` shows only direct dependencies/dependents. |
 | `dependencygraphforsf.dependencyLimit` | `900` | Maximum number of dependency edges to render. Increase for larger orgs (may slow browser rendering). |
 | `dependencygraphforsf.minConnections` | `0` | Minimum total connections (inbound + outbound) required for an item to appear in the graph. Set to `2` to hide leaf nodes and reduce clutter in large orgs. `0` shows everything. |

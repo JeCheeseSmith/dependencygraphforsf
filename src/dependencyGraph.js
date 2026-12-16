@@ -707,6 +707,12 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
     let clickBindings = new Map();
     let sObjectNodes = new Set();
     let methodNodes = new Set();
+    let classItemsByName = new Map();
+    crossReferenceMap.forEach( anItem => {
+        if( anItem.itemType.type === CLASSType ) {
+            classItemsByName.set( anItem.name.toLowerCase(), anItem );
+        }
+    } );
 
     // Mermaid numbers edges in the order they are defined;  remember which
     // index belongs to which kind so each kind can be styled
@@ -869,46 +875,81 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
             } );
         } );
 
-        // Class -> method -> referenced item
-        if( showMethods ) {
-            anItem.methodReferences.forEach( ( targets, methodName ) => {
-                const methodNode = `m_${anItem.uniqueName}_${methodName}`.replace( /\W/g, '_' );
-                let methodDrawn = false;
+        // Class -> method -> (method of) referenced item
+        if( showMethods && anItem.parsedReferences ) {
+            const parsed = anItem.parsedReferences;
+            const nodeOf = ( anOwner, methodName ) => `m_${anOwner.uniqueName}_${methodName}`.replace( /\W/g, '_' );
+            const declareMethod = ( anOwner, methodName ) => {
+                const methodNode = nodeOf( anOwner, methodName );
+                if( ! methodNodes.has( methodNode ) && dependencyCount < dependencyLimit ) {
+                    dependencyCount++;
+                    graphDefinition += `${anOwner.uniqueName}(${anOwner.displayName}) -->|${CONTAINS}| `
+                                        + `${methodNode}(["${anOwner.name}.${methodName}()"])\n`;
+                    addEdgeKind( CONTAINS );
+                    methodNodes.add( methodNode );
+                    linkedNodes.add( anOwner.uniqueName );
+                    clickBindings.set( anOwner.uniqueName, anOwner.filePath );
+                }
+                return methodNode;
+            };
+            const hasMethod = ( anOwner, methodName ) => anOwner.parsedReferences
+                && anOwner.parsedReferences.declared.some( aName => aName.toLowerCase() === methodName.toLowerCase() );
+            const drawEdge = ( fromNode, kind, toText ) => {
+                if( dependencyCount >= dependencyLimit ) {
+                    return;
+                }
+                dependencyCount++;
+                graphDefinition += `${fromNode} -->|${kind}| ${toText}\n`;
+                addEdgeKind( kind );
+            };
 
+            parsed.declared.forEach( methodName => declareMethod( anItem, methodName ) );
+
+            // method -> method calls, for targets whose method is declared in the project
+            let resolvedCalls = new Set();
+            let unresolvedCalls = new Set();
+            parsed.calls.forEach( aCall => {
+                if( ! aCall.caller ) {
+                    return;
+                }
+                const target = aCall.target ? classItemsByName.get( aCall.target ) : anItem;
+                const pairKey = `${aCall.caller}|${aCall.target}`;
+                if( target && aCall.method && hasMethod( target, aCall.method )
+                        && ( ! includedSet || includedSet.has( target ) ) ) {
+                    const edgeKey = `${aCall.caller}|${target.uniqueName}|${aCall.method.toLowerCase()}`;
+                    if( ! resolvedCalls.has( edgeKey ) ) {
+                        resolvedCalls.add( edgeKey );
+                        const callerNode = declareMethod( anItem, aCall.caller );
+                        const targetNode = declareMethod( target, aCall.method );
+                        linkedNodes.add( target.uniqueName );
+                        clickBindings.set( target.uniqueName, target.filePath );
+                        drawEdge( callerNode, CALLS, targetNode );
+                    }
+                } else if( aCall.target ) {
+                    unresolvedCalls.add( pairKey );
+                }
+            } );
+
+            // method -> class edges for everything not pinned down to a method
+            anItem.methodReferences.forEach( ( targets, methodName ) => {
                 targets.forEach( ( kinds, targetName ) => {
                     const aReference = crossReferenceMap.get( targetName );
                     if( ! aReference || ( includedSet && ! includedSet.has( aReference ) ) ) {
                         return;
                     }
-                    if( ! methodDrawn ) {
-                        if( dependencyCount >= dependencyLimit ) {
-                            return;
-                        }
-                        dependencyCount++;
-                        graphDefinition += `${anItem.uniqueName}(${anItem.displayName}) --> `
-                                            + `${methodNode}(["${anItem.name}.${methodName}()"])\n`;
-                        edgeCount++;
-                        methodNodes.add( methodNode );
-                        methodDrawn = true;
-                    }
-
-                    linkedNodes.add( anItem.uniqueName );
-                    linkedNodes.add( aReference.uniqueName );
-                    clickBindings.set( aReference.uniqueName, aReference.filePath );
-
                     kinds.forEach( kind => {
-                        if( dependencyCount >= dependencyLimit ) {
+                        if( kind === CALLS && ! unresolvedCalls.has( `${methodName}|${aReference.name.toLowerCase()}` ) ) {
                             return;
                         }
-                        dependencyCount++;
-                        graphDefinition += `${methodNode} -->|${kind}| `
-                                            + `${aReference.uniqueName}(${aReference.displayName})\n`;
-                        addEdgeKind( kind );
+                        linkedNodes.add( anItem.uniqueName );
+                        linkedNodes.add( aReference.uniqueName );
+                        clickBindings.set( aReference.uniqueName, aReference.filePath );
+                        drawEdge( declareMethod( anItem, methodName ), kind
+                            , `${aReference.uniqueName}(${aReference.displayName})` );
                     } );
                 } );
             } );
-        }
-    } );
+        }    } );
 
     // items that are referenced only from OUTSIDE this graph (e.g. a class
     // used only by a flow, in a classes graph) would render as floating

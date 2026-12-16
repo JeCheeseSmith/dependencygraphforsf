@@ -29,6 +29,9 @@ class ReferenceCollector {
         this.declaredNames = new Set();
         this.staticCandidates = [];
         this.forcedTypeRefKinds = new Map();
+        this.declared = [];
+        this.calls = [];
+        this.varTypes = new Map();
     }
     store( target, name, kind ) {
         const key = name.toLowerCase();
@@ -90,6 +93,7 @@ class ReferenceCollector {
     }
     enterMethodDeclaration( ctx ) {
         this.currentMethod = ctx.id().text;
+        this.declared.push( this.currentMethod );
     }
     exitMethodDeclaration() {
         this.currentMethod = null;
@@ -102,25 +106,76 @@ class ReferenceCollector {
     }
     enterConstructorDeclaration( ctx ) {
         this.currentMethod = ctx.qualifiedName().text;
+        this.declared.push( this.currentMethod );
     }
     exitConstructorDeclaration() {
         this.currentMethod = null;
     }
+    // a call to a class (target) or, with a method name, to one of its methods;
+    // a null target is a call to a method of the same class
+    addCall( target, method, caller = this.currentMethod ) {
+        if( target ) {
+            this.add( target, CALLS, caller );
+        }
+        this.calls.push( { caller, target: target ? target.toLowerCase() : null, method } );
+    }
     enterCreator( ctx ) {
         const names = ctx.createdName().idCreatedNamePair().map( aPair => aPair.anyId().text );
-        this.addQualifiedName( names, CALLS );
+        const newExpression = ctx.parent;
+        const outer = newExpression && newExpression.parent;
+        // new X().method() is recorded as a call to the method instead
+        const isReceiver = outer && outer.dotMethodCall && outer.dotMethodCall()
+            && outer.expression() === newExpression;
+        if( isFlowInterview( names ) ) {
+            this.addCall( names[ 2 ], null );
+        } else if( names.length === 1 && ! isReceiver ) {
+            this.addCall( names[ 0 ], null );
+        } else if( names.length === 1 ) {
+            this.add( names[ 0 ], CALLS );
+        } else {
+            this.addQualifiedName( names, CALLS );
+        }
+    }
+    enterMethodCallExpression( ctx ) {
+        const call = ctx.methodCall();
+        if( call.id() && ! call.THIS() && ! call.SUPER() ) {
+            this.calls.push( { caller: this.currentMethod, target: null, method: call.id().text } );
+        }
+    }
+    rememberVariableType( typeRef, name ) {
+        const names = typeRef.typeName().filter( aTypeName => aTypeName.id() );
+        if( names.length > 0 ) {
+            this.varTypes.set( name.toLowerCase(), names[ 0 ].id().text );
+        }
+    }
+    enterLocalVariableDeclaration( ctx ) {
+        ctx.variableDeclarators().variableDeclarator()
+            .forEach( aDeclarator => this.rememberVariableType( ctx.typeRef(), aDeclarator.id().text ) );
+    }
+    enterFieldDeclaration( ctx ) {
+        ctx.variableDeclarators().variableDeclarator()
+            .forEach( aDeclarator => this.rememberVariableType( ctx.typeRef(), aDeclarator.id().text ) );
     }
     enterDotExpression( ctx ) {
         // X.method() or X.CONSTANT, where X may be a class (it may also be a variable,
         // which is ruled out once the whole file is walked)
         const left = ctx.expression();
+        const dotCall = ctx.dotMethodCall();
+        if( dotCall && left.creator ) {
+            const pairs = left.creator().createdName().idCreatedNamePair();
+            if( pairs.length === 1 ) {
+                this.addCall( pairs[ 0 ].anyId().text, dotCall.anyId().text );
+            }
+            return;
+        }
         const primary = left.primary && left.primary();
         if( ! primary || ! primary.id ) {
             return;
         }
         this.staticCandidates.push( {
             name: primary.id().text
-            , kind: ctx.dotMethodCall() ? CALLS : USES
+            , kind: dotCall ? CALLS : USES
+            , method: dotCall ? dotCall.anyId().text : null
             , methodName: this.currentMethod
         } );
     }
@@ -129,14 +184,28 @@ class ReferenceCollector {
     }
     enterFormalParameter( ctx ) {
         this.declaredNames.add( ctx.id().text.toLowerCase() );
+        this.rememberVariableType( ctx.typeRef(), ctx.id().text );
     }
     finish() {
-        this.staticCandidates.forEach( ( { name, kind, methodName } ) => {
-            if( ! this.declaredNames.has( name.toLowerCase() ) ) {
-                this.add( name, kind, methodName );
+        this.staticCandidates.forEach( ( { name, kind, method, methodName } ) => {
+            const key = name.toLowerCase();
+            if( this.varTypes.has( key ) ) {
+                // instance call:  the receiver's declared type is the target
+                if( method ) {
+                    this.addCall( this.varTypes.get( key ), method, methodName );
+                }
+            } else if( ! this.declaredNames.has( key ) ) {
+                if( kind === CALLS ) {
+                    this.addCall( name, method, methodName );
+                } else {
+                    this.add( name, kind, methodName );
+                }
             }
         } );
-        return { all: this.all, direct: this.direct, methods: this.methods };
+        return {
+            all: this.all, direct: this.direct, methods: this.methods
+            , declared: this.declared, calls: this.calls
+        };
     }
 }
 

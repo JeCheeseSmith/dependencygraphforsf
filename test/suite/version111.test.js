@@ -498,7 +498,7 @@ suite('Apex parser references', () => {
         assert.strictEqual(parseApexReferences('garbage {{{', false), null);
     });
 
-    test('graph labels edges by kind and can show methods as nodes', () => {
+    test('graph labels edges by kind and can show methods as nodes', async () => {
         const os = require('os');
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'depgraph-'));
         try {
@@ -521,20 +521,23 @@ suite('Apex parser references', () => {
             assert.ok(graph.includes('linkStyle'));
             const vscode = require('vscode');
             const config = vscode.workspace.getConfiguration('dependencygraphforsf');
-            return config.update('showMethods', true, vscode.ConfigurationTarget.Global).then(() => {
-                try {
-                    DependencyGraph.createGraph(root, null, ['--classes']);
-                    graph = read();
-                    assert.ok(graph.includes('Child.run()'), 'method node');
-                    assert.ok(/m_\w+\(\["Child\.run\(\)"\]\) -->\|calls\| Util-CLASS/.test(graph));
-                } finally {
-                    return config.update('showMethods', undefined, vscode.ConfigurationTarget.Global);
-                }
-            });
+            await config.update('showMethods', true, vscode.ConfigurationTarget.Global);
+            try {
+                DependencyGraph.createGraph(root, null, ['--classes']);
+                graph = read();
+                assert.ok(graph.includes('Child.run()'), 'method node');
+                assert.ok(/(m_\w*Child\w*_run) -->\|calls\| m_\w*Util\w*_go\n/.test(graph),
+                    'method calls the method of the other class');
+                assert.ok(/Util-CLASS\(Util CLASS\) -->\|contains\| m_\w*Util\w*_go/.test(graph),
+                    'class contains its methods');
+            } finally {
+                await config.update('showMethods', false, vscode.ConfigurationTarget.Global);
+            }
         } finally {
             fs.rmSync(root, { recursive: true, force: true });
         }
     });
+
     test('graph ignores a class name that only appears in a comment', () => {
         const os = require('os');
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'depgraph-'));

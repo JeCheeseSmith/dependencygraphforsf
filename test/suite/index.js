@@ -11,6 +11,18 @@ function run() {
 
 	const testsRoot = path.resolve(__dirname, '..');
 
+	// most tests assert direct class-to-class edges, so they run with method nodes off
+	mocha.suite.beforeAll(async () => {
+		const vscode = require('vscode');
+		await vscode.workspace.getConfiguration('dependencygraphforsf')
+			.update('showMethods', false, vscode.ConfigurationTarget.Global);
+	});
+	mocha.suite.afterAll(async () => {
+		const vscode = require('vscode');
+		await vscode.workspace.getConfiguration('dependencygraphforsf')
+			.update('showMethods', undefined, vscode.ConfigurationTarget.Global);
+	});
+
 	return new Promise((c, e) => {
 		glob('**/**.test.js', { cwd: testsRoot }, (err, files) => {
 			if (err) {
