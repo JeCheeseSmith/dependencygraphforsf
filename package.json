@@ -107,10 +107,9 @@
 				},
 				"dependencygraphforsf.selectedItemDepth": {
 					"type": "integer",
-					"default": 2,
-					"minimum": 1,
-					"maximum": 10,
-					"description": "How many hops away from the selected item to include in its dependency graph. 1 shows only direct dependencies/dependents; 2 (default) includes grandparents and grandchildren."
+					"default": 0,
+					"minimum": 0,
+					"description": "How many hops away from the selected item to include in its dependency graph. 0 (default) is unlimited: follows dependencies and dependents recursively until the whole connected graph is included. 1 shows only direct dependencies/dependents; 2 includes grandparents and grandchildren."
 				},
 				"dependencygraphforsf.sourceFolders": {
 					"type": "array",

@@ -371,7 +371,7 @@ suite('Selected item depth control', () => {
         await config().update('selectedItemDepth', undefined, vscode.ConfigurationTarget.Global);
     });
 
-    test('default depth (2) includes siblings through the shared parent', () => {
+    test('default depth (unlimited) includes siblings through the shared parent', () => {
         DependencyGraph.createGraph(SUITE_FOLDER, 'RightClass', ['--classes']);
         const graph = readAndDeleteGraph();
         assert.ok(graph.includes('TopLevelClass-CLASS'), 'parent should be included at depth 2');

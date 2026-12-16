@@ -133,15 +133,30 @@ class ItemType {
         return this.readDirIfItExists( this.path );
     }
     getItemList( projectFolder ) {
-        let fileList = this.getFileListFromFolder( projectFolder );
-        
-        fileList = fileList.filter( fileName => this.validateFileName( fileName ) );
+        this.getFileListFromFolder( projectFolder );
 
-        let itemList = fileList.map( fileName => { 
-            return new ItemData( fileName.substring( 0, fileName.length - this.extension.length )
-                            , this
-                            , `${this.path}${folderDelimiter}${fileName}` );
-        } );
+        // search the type folder and all of its subfolders, to any depth
+        let itemList = [];
+        const walk = dirPath => {
+            this.readDirIfItExists( dirPath ).forEach( entryName => {
+                const entryPath = `${dirPath}${folderDelimiter}${entryName}`;
+                let isDirectory = false;
+                try {
+                    isDirectory = fs.statSync( entryPath ).isDirectory();
+                } catch( e ) {
+                    return;
+                }
+                if( isDirectory ) {
+                    if( ! entryName.startsWith( '.' ) ) {
+                        walk( entryPath );
+                    }
+                } else if( this.validateFileName( entryName ) ) {
+                    itemList.push( new ItemData( entryName.substring( 0, entryName.length - this.extension.length )
+                                    , this, entryPath ) );
+                }
+            } );
+        };
+        walk( this.path );
 
         return itemList;
     }
@@ -568,7 +583,7 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
     const config = vscode.workspace.getConfiguration( 'dependencygraphforsf' );
     const dependencyLimit = config.get( 'dependencyLimit', DEPENDENCY_LIMIT );
     const minConnections = config.get( 'minConnections', 0 );
-    const selectedItemDepth = config.get( 'selectedItemDepth', 2 );
+    const selectedItemDepth = config.get( 'selectedItemDepth', 0 );
 
     // resolve project root (handles spaces and Windows URL-encoded paths)
     const path = require( 'path' );
@@ -663,7 +678,8 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
 
         includedSet = new Set( selectedSeedItems );
         let frontier = [...selectedSeedItems];
-        for( let hop = 0; hop < selectedItemDepth; hop++ ) {
+        // a depth of 0 (or less) means unlimited:  walk until no new items are found
+        for( let hop = 0; ( selectedItemDepth <= 0 || hop < selectedItemDepth ) && frontier.length > 0; hop++ ) {
             let nextFrontier = [];
             frontier.forEach( anItem => {
                 anItem.referencesSet.forEach( aReference => {
