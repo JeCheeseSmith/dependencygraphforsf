@@ -329,6 +329,12 @@ function zoomReset() {
   zoomLevel = 1;
   applyZoom();
 }
+// Ctrl/Cmd + mouse wheel zooms the graph (also covers trackpad pinch)
+window.addEventListener('wheel', function (event) {
+  if (!event.ctrlKey && !event.metaKey) { return; }
+  event.preventDefault();
+  zoomBy(event.deltaY < 0 ? 1.1 : 1 / 1.1);
+}, { passive: false });
 
 function applyDarkMode(enabled) {
   document.body.classList.toggle('dark', enabled);

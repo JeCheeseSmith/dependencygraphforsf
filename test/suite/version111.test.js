@@ -160,6 +160,7 @@ suite('Graph page toolbar', () => {
         assert.ok(graph.includes('svg.viewBox && svg.viewBox.baseVal'), 'expected viewBox-based zoom');
         assert.ok(graph.includes("svg.style.maxWidth = 'none'"), 'expected max-width release when zoomed in');
         assert.ok(graph.includes('zoomReset()'), 'expected the zoom reset button');
+        assert.ok(graph.includes("addEventListener('wheel'"), 'expected Ctrl+wheel zoom');
     });
 
     test('generated HTML carries the webview bridge for clicks and saves', () => {

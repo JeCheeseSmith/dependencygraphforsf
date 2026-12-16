@@ -79,7 +79,7 @@ None currently. (The earlier issue where the same graph rendered differently on 
 ### 1.1.1
 
 - Graph opens in a VS Code webview panel (configurable via `renderIn`)
-- Search/filter box, day/night toggle, zoom controls and SVG/PNG export in the graph toolbar
+- Search/filter box, day/night toggle, zoom controls (buttons or Ctrl/Cmd + mouse wheel) and SVG/PNG export in the graph toolbar
 - Depth control for the selected-item graph (`selectedItemDepth`)
 - Flows calling invocable Apex are detected and labeled
 - Triggers show an edge to the sObject they fire on
