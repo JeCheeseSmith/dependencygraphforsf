@@ -607,6 +607,9 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
     let lowerCaseArgs = ( myArgs? myArgs.map( param => param.toLowerCase() ): [] );
     let graphType = getGraphTypeFromFlags( lowerCaseArgs );
 
+    // --all:  one combined graph of every item type
+    const allTypes = lowerCaseArgs.includes( '--all' );
+
     // get unique name to identify selected item
     let selectedItemUniqueName;
     if( selectedItem ) {
@@ -623,7 +626,7 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
 
     // this is the basis of the dependency graph
     let crossReferenceMap = scanReferences( sourceCodeFolders, graphType
-                            , !!selectedItemUniqueName || !!multiSelectedSet );
+                            , !!selectedItemUniqueName || !!multiSelectedSet || allTypes );
 
     // sort by descending order the classes by their referenced count + count of references 
     // to other classes and hopefully make the graph more legible
@@ -711,7 +714,7 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
         }
 
         // if an item was selected (single or multi), include references regardless of type
-        if( ! theSelectedItem && ! multiSelectedSet ) {
+        if( ! theSelectedItem && ! multiSelectedSet && ! allTypes ) {
             // BUT if no item was selected, skip elements that were not specified in the command line
 
             // check if the current item is the type that was specified in the command line
@@ -830,7 +833,7 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
 
     let graphTypeDescription = ( multiSelectedSet
                 ? `Selected Items (${multiSelectedSet.size})`
-                : getGraphTypeDescription( graphType ) );
+                : allTypes ? 'All Item Types' : getGraphTypeDescription( graphType ) );
 
     let styleSheetList = DisplayGraph.getStyleSheet( elementsWithMoreRefs, itemTypeMap
                                                     , listByType, selectedSeedItems );

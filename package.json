@@ -54,6 +54,10 @@
 				"title": "Dependency graph for Visualforce Pages"
 			},
 			{
+				"command": "dependencygraphforsf.graphAll",
+				"title": "Dependency graph for all item types (combined)"
+			},
+			{
 				"command": "dependencygraphforsf.graphItem",
 				"title": "Dependency graph for the selected item(s)"
 			},
@@ -166,6 +170,10 @@
 				{
 					"command": "dependencygraphforsf.graphSObjects",
 					"when": "resourcePath =~ /[\\\\/]objects([\\\\/]|$)/"
+				},
+				{
+					"command": "dependencygraphforsf.graphAll",
+					"when": "explorerResourceIsFolder"
 				},
 				{
 					"command": "dependencygraphforsf.orphansReport",

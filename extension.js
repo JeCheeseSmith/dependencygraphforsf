@@ -68,6 +68,14 @@ function activate(context) {
 
 		DependencyGraph.createGraph( folderPath, null, [ '--lwc' ] );
 	}
+	let graphAllHandler = () => {
+		let folderPath = getFolderPath();
+		if( ! folderPath ) {
+			return;
+		}
+
+		DependencyGraph.createGraph( folderPath, null, [ '--all' ] );
+	}
 	let graphVFHandler = () => {
 		let folderPath = getFolderPath();
 		if( ! folderPath ) {
@@ -180,6 +188,8 @@ function activate(context) {
 
 	let vfHandler = vscode.commands.registerCommand('dependencygraphforsf.graphVisualforcePages', graphVFHandler );
 
+	let allHandler = vscode.commands.registerCommand('dependencygraphforsf.graphAll', graphAllHandler );
+
 	let itemHandler = vscode.commands.registerCommand('dependencygraphforsf.graphItem', graphItemHandler );
 
 	let classInternalsHandler = vscode.commands.registerCommand('dependencygraphforsf.graphClassInternals', graphClassInternalsHandler );
@@ -189,7 +199,7 @@ function activate(context) {
 	let orphansHandler = vscode.commands.registerCommand('dependencygraphforsf.orphansReport', orphansReportHandler );
 
 	context.subscriptions.push( classHandler, triggerHandler, flowHandler
-					, lwcHandler, auraHandler, vfHandler, itemHandler
+					, lwcHandler, auraHandler, vfHandler, allHandler, itemHandler
 					, classInternalsHandler, sObjectsHandler, orphansHandler );
 }
 

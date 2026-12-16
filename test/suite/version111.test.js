@@ -442,3 +442,18 @@ suite('Recursive folder scanning', () => {
         assert.deepStrictEqual(names(vfType.getItemList(root)), ['DeepComponent', 'DeepPage', 'Top']);
     });
 });
+
+// ---------------------------------------------------------------------------
+// Combined graph of all item types
+// ---------------------------------------------------------------------------
+suite('Combined all-types graph', () => {
+    test('--all includes classes, LWCs, flows and triggers in one graph', () => {
+        DependencyGraph.createGraph(SUITE_FOLDER, null, ['--all']);
+        const graph = readAndDeleteGraph();
+        assert.ok(graph.includes('TopLevelClass-CLASS'), 'classes are included');
+        assert.ok(graph.includes('myComponent-LWC'), 'LWCs are included');
+        assert.ok(graph.includes('AccountUpdater-TRIGGER'), 'triggers are included');
+        assert.ok(graph.includes('MainFlow-FLOW'), 'flows are included');
+        assert.ok(graph.includes('All Item Types'), 'header names the combined graph');
+    });
+});
