@@ -458,3 +458,60 @@ suite('Combined all-types graph', () => {
         assert.ok(graph.includes('All Item Types'), 'header names the combined graph');
     });
 });
+
+// ---------------------------------------------------------------------------
+// Apex parser based references
+// ---------------------------------------------------------------------------
+suite('Apex parser references', () => {
+    const { parseApexReferences } = require('../../src/apexReferences.js');
+
+    test('comments, strings and look-alike names are not references', () => {
+        const refs = parseApexReferences(
+            "public class A { // Hidden.call()\n String s = 'Ghost.call()';\n"
+            + ' void run() { AccountHelper.go(); } }', false);
+        assert.ok(refs.has('accounthelper'));
+        assert.ok(!refs.has('account'), 'prefix of another name');
+        assert.ok(!refs.has('hidden'), 'comment');
+        assert.ok(!refs.has('ghost'), 'string literal');
+    });
+
+    test('detects instantiation, static calls, constants, types and flows', () => {
+        const refs = parseApexReferences(
+            'public class A extends Base { void run(Svc v) { Util.doIt(); Consts.MAX; v.go();'
+            + ' List<Gen> l = new List<Gen>(); Thing t = new Thing();'
+            + ' Flow.Interview.MyFlow f = new Flow.Interview.MyFlow(null); } }', false);
+        assert.ok(refs.get('util').has('doIt'));
+        assert.ok(refs.get('consts').has('reference'));
+        assert.ok(refs.get('thing').has('instantiation'));
+        assert.ok(refs.get('gen').has('type'));
+        assert.ok(refs.get('base').has('type'));
+        assert.ok(refs.get('myflow').has('flow'));
+        assert.ok(!refs.has('v'), 'variables are not class references');
+    });
+
+    test('triggers are parsed and unparsable source returns null', () => {
+        const refs = parseApexReferences('trigger T on Account (before insert) { Svc.go(); }', true);
+        assert.ok(refs.get('svc').has('go'));
+        assert.strictEqual(parseApexReferences('garbage {{{', false), null);
+    });
+
+    test('graph ignores a class name that only appears in a comment', () => {
+        const os = require('os');
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'depgraph-'));
+        try {
+            const classes = path.join(root, 'force-app', 'main', 'default', 'classes');
+            fs.mkdirSync(classes, { recursive: true });
+            fs.writeFileSync(path.join(classes, 'Caller.cls'),
+                'public class Caller { // Callee.run()\n void x() { Real.go(); } }');
+            fs.writeFileSync(path.join(classes, 'Callee.cls'), 'public class Callee { }');
+            fs.writeFileSync(path.join(classes, 'Real.cls'), 'public class Real { public static void go() {} }');
+            DependencyGraph.createGraph(root, null, ['--classes']);
+            const graphPath = path.join(root, 'dependencyGraph.html');
+            const graph = fs.readFileSync(graphPath, 'utf8');
+            assert.ok(graph.includes('Caller-CLASS(Caller CLASS) --> Real-CLASS'));
+            assert.ok(!graph.includes('--> Callee-CLASS'), 'comment mention must not create an edge');
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
+});

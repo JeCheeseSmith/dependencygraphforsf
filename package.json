@@ -203,5 +203,8 @@
 		"url": "https://github.com/fmendes/dependencygraphforsf"
 	},
 	"homepage": "https://www.linkedin.com/in/fernandofernandez1/",
-	"publisher": "FERNANDOFERNANDEZ"
+	"publisher": "FERNANDOFERNANDEZ",
+	"dependencies": {
+		"apex-parser": "^2.17.0"
+	}
 }

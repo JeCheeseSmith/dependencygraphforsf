@@ -18,6 +18,7 @@
 const vscode = require('vscode');
 const fs = require('fs');
 const DisplayGraph = require('./DisplayGraph.js');
+const { parseApexReferences } = require('./apexReferences.js');
 const process = require('process');
 
 let folderDelimiter = '/';
@@ -352,6 +353,9 @@ class ItemData {
         this.methodReferencesSet = new Set();
         this.additionalInfo = '';
 
+        // names this Apex item refers to, set by scanReferences when the parser succeeded
+        this.parsedReferences = null;
+
         // this is to display the item in the graph
         this.displayName = `${aName} ${anItemType.type}`;
 
@@ -388,7 +392,13 @@ class ItemData {
         return fs.readFileSync( aFilePath, 'utf8' );
     }
     getReferenceSet( theText, className ) {
-        let foundReferences = this.itemType.findReference( theText, className );
+        let foundReferences;
+        if( this.parsedReferences ) {
+            let labels = this.parsedReferences.get( className.toLowerCase() );
+            foundReferences = ( labels ? [ ...labels ] : [] );
+        } else {
+            foundReferences = this.itemType.findReference( theText, className );
+        }
 
         let methodReferenceSet = new Set();
         if( foundReferences && foundReferences.length > 0 ) {
@@ -545,11 +555,22 @@ function scanReferences( sourceCodeFolders, graphType, scanAllTypes ) {
                 } );
             }
 
+            // Apex items are parsed so that only real code references count
+            // (not comments, strings or look-alike names); null falls back to text matching
+            if( itemType.type === CLASSType || itemType.type === TRIGGERType ) {
+                currentItem.parsedReferences = parseApexReferences( itemText, itemType.type === TRIGGERType );
+            }
+
             // identify the references the current item has to a class and store in map
             let classItemList = itemTypeMap.get( CLASSType ).itemsList;
             classItemList.forEach( innerclass => {
-                if( innerclass.uniqueName === currentItem.uniqueName
-                        || ! itemText.includes( innerclass.componentName ) ) {
+                if( innerclass.uniqueName === currentItem.uniqueName ) {
+                    return;
+                }
+                const isReferenced = ( currentItem.parsedReferences
+                    ? currentItem.parsedReferences.has( innerclass.name.toLowerCase() )
+                    : itemText.includes( innerclass.componentName ) );
+                if( ! isReferenced ) {
                     return;
                 }
 
