@@ -387,3 +387,58 @@ suite('Selected item depth control', () => {
         assert.ok(!graph.includes('LeftClass-CLASS'), 'sibling (2 hops) must be excluded at depth 1');
     });
 });
+
+// ---------------------------------------------------------------------------
+// Recursive folder scanning
+// ---------------------------------------------------------------------------
+suite('Recursive folder scanning', () => {
+    const os = require('os');
+    let root;
+
+    const write = (relPath, content = '') => {
+        const fullPath = path.join(root, relPath);
+        fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+        fs.writeFileSync(fullPath, content);
+    };
+    const names = (items) => items.filter(Boolean).map(i => i.name).sort();
+
+    setup(() => {
+        root = fs.mkdtempSync(path.join(os.tmpdir(), 'depgraph-'));
+    });
+    teardown(() => {
+        fs.rmSync(root, { recursive: true, force: true });
+    });
+
+    test('classes, triggers and flows are found in nested subfolders', () => {
+        write('classes/Top.cls');
+        write('classes/a/b/c/Deep.cls');
+        write('classes/.hidden/Hidden.cls');
+        const classType = new DependencyGraph.ItemType(DependencyGraph.CLASSType, 'classes', '.cls', 'lightblue');
+        assert.deepStrictEqual(names(classType.getItemList(root)), ['Deep', 'Top']);
+
+        write('flows/sub/NestedFlow.flow-meta.xml');
+        const flowType = new DependencyGraph.FlowItemType(DependencyGraph.FLOWType, 'flows', '.flow-meta.xml', 'pink');
+        assert.deepStrictEqual(names(flowType.getItemList(root)), ['NestedFlow']);
+    });
+
+    test('LWC bundles are found inside grouping folders, skipping __tests__ and files', () => {
+        write('lwc/jsconfig.json');
+        write('lwc/topComp/topComp.js');
+        write('lwc/topComp/__tests__/topComp.test.js');
+        write('lwc/group/subgroup/deepComp/deepComp.html');
+        write('lwc/group/subgroup/deepComp/deepComp.js');
+        const lwcType = new DependencyGraph.JSItemType(DependencyGraph.LWCType, 'lwc', '.html', 'lightgreen');
+        const items = lwcType.getItemList(root);
+        assert.deepStrictEqual(names(items), ['deepComp', 'topComp']);
+        const deep = items.find(i => i.name === 'deepComp');
+        assert.strictEqual(deep.filePath, path.join(root, 'lwc', 'group', 'subgroup', 'deepComp', 'deepComp.html'));
+    });
+
+    test('Visualforce pages and components are found in nested subfolders', () => {
+        write('pages/Top.page');
+        write('pages/sub/DeepPage.page');
+        write('components/sub/DeepComponent.component');
+        const vfType = new DependencyGraph.VFItemType(DependencyGraph.PAGEType, 'pages', '.page', 'plum');
+        assert.deepStrictEqual(names(vfType.getItemList(root)), ['DeepComponent', 'DeepPage', 'Top']);
+    });
+});

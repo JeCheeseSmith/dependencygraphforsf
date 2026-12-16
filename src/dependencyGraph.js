@@ -132,31 +132,36 @@ class ItemType {
         this.path = `${projectFolder}${folderDelimiter}${this.folder}`;
         return this.readDirIfItExists( this.path );
     }
+    isDirectory( entryPath ) {
+        try {
+            return fs.statSync( entryPath ).isDirectory();
+        } catch( e ) {
+            return false;
+        }
+    }
+    walkFiles( dirPath, onFile ) {
+        // calls onFile( fileName, filePath ) for every file in dirPath and its subfolders, to any depth
+        this.readDirIfItExists( dirPath ).forEach( entryName => {
+            const entryPath = `${dirPath}${folderDelimiter}${entryName}`;
+            if( this.isDirectory( entryPath ) ) {
+                if( ! entryName.startsWith( '.' ) ) {
+                    this.walkFiles( entryPath, onFile );
+                }
+            } else {
+                onFile( entryName, entryPath );
+            }
+        } );
+    }
     getItemList( projectFolder ) {
         this.getFileListFromFolder( projectFolder );
 
-        // search the type folder and all of its subfolders, to any depth
         let itemList = [];
-        const walk = dirPath => {
-            this.readDirIfItExists( dirPath ).forEach( entryName => {
-                const entryPath = `${dirPath}${folderDelimiter}${entryName}`;
-                let isDirectory = false;
-                try {
-                    isDirectory = fs.statSync( entryPath ).isDirectory();
-                } catch( e ) {
-                    return;
-                }
-                if( isDirectory ) {
-                    if( ! entryName.startsWith( '.' ) ) {
-                        walk( entryPath );
-                    }
-                } else if( this.validateFileName( entryName ) ) {
-                    itemList.push( new ItemData( entryName.substring( 0, entryName.length - this.extension.length )
-                                    , this, entryPath ) );
-                }
-            } );
-        };
-        walk( this.path );
+        this.walkFiles( this.path, ( fileName, filePath ) => {
+            if( this.validateFileName( fileName ) ) {
+                itemList.push( new ItemData( fileName.substring( 0, fileName.length - this.extension.length )
+                                , this, filePath ) );
+            }
+        } );
 
         return itemList;
     }
@@ -234,20 +239,30 @@ class JSItemType extends ItemType {
         return componentName;
     }
     getItemList( projectFolder ) {
-        let subfolderList = this.getFileListFromFolder( projectFolder );
-        if( subfolderList.length === 0 ) {
-            return null;
-        }
+        this.getFileListFromFolder( projectFolder );
 
-        // JS items are in subfolders
-        let itemList = subfolderList.map( subfolder => { 
-            if( subfolder.includes( '.json' ) || subfolder.startsWith( '.' ) ) {
-                return null;
-            }
-            return new ItemData( subfolder
-                            , this
-                            , `${this.path}${folderDelimiter}${subfolder}${folderDelimiter}${subfolder}${this.extension}` );
-        } );
+        // JS items are bundle folders containing files named after the folder
+        // (myComp/myComp.js, myComp/myComp.cmp...); any other folder is treated
+        // as a grouping folder and searched recursively, to any depth
+        let itemList = [];
+        const walk = dirPath => {
+            this.readDirIfItExists( dirPath ).forEach( entryName => {
+                const entryPath = `${dirPath}${folderDelimiter}${entryName}`;
+                if( entryName.startsWith( '.' ) || entryName.startsWith( '__' )
+                        || ! this.isDirectory( entryPath ) ) {
+                    return;
+                }
+                const isBundle = this.readDirIfItExists( entryPath )
+                        .some( fileName => fileName.startsWith( `${entryName}.` ) );
+                if( isBundle ) {
+                    itemList.push( new ItemData( entryName, this
+                            , `${entryPath}${folderDelimiter}${entryName}${this.extension}` ) );
+                } else {
+                    walk( entryPath );
+                }
+            } );
+        };
+        walk( this.path );
 
         return itemList;
     }
@@ -275,35 +290,22 @@ class JSItemType extends ItemType {
 }
 class VFItemType extends ItemType {
     getItemList( projectFolder ) {
-        let fileList = this.getFileListFromFolder( projectFolder );
+        this.getFileListFromFolder( projectFolder );
 
-        // include VF components too
-        let componentPath = `${projectFolder}${folderDelimiter}components`;
-        let componentFileList = this.readDirIfItExists( componentPath );
-        if( componentFileList.length > 0 ) {
-            fileList.push( ...componentFileList );
-        }
+        // pages and VF components, searched recursively in their folders
+        let itemList = [];
+        const collect = ( dirPath, extension ) => {
+            this.walkFiles( dirPath, ( fileName, filePath ) => {
+                if( ! fileName.startsWith( '.' ) && fileName.endsWith( extension ) ) {
+                    itemList.push( new ItemData( fileName.substring( 0, fileName.length - extension.length )
+                                    , this, filePath ) );
+                }
+            } );
+        };
+        collect( this.path, this.extension );
+        collect( `${projectFolder}${folderDelimiter}components`, '.component' );
 
-        if( fileList.length === 0 ) {
-            return null;
-        }
-        
-        fileList = fileList.filter( fileName => ! fileName.startsWith( '.' )
-                                    && ( fileName.endsWith( this.extension ) 
-                                        || fileName.endsWith( '.component' ) ) );
-
-        let itemList = fileList.map( fileName => {
-            let itemName = fileName.substring( 0, fileName.length - this.extension.length );
-            let filePath = `${this.path}${folderDelimiter}${fileName}`;
-            // handle VF components
-            if( fileName.endsWith( '.component' ) ) {
-                itemName = fileName.substring( 0, fileName.length - '.component'.length );
-                filePath = `${projectFolder}${folderDelimiter}components${folderDelimiter}${fileName}`;
-            }
-            return new ItemData( itemName, this, filePath );
-        } );
-
-        return itemList;
+        return itemList.length > 0 ? itemList : null;
     }
 }
 class FlowItemType extends ItemType {
@@ -905,6 +907,7 @@ module.exports = {
     , ItemType
     , JSItemType
     , FlowItemType
+    , VFItemType
     , CLASSType, TRIGGERType, AURAType, LWCType, FLOWType, PAGEType
     , DEPENDENCY_LIMIT, HIGH_REF_THRESHOLD
 }
