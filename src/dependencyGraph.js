@@ -32,6 +32,10 @@ const EDGE_KIND_STYLES = new Map( [
 ] );
 const process = require('process');
 
+// Apex types that are values rather than classes, never drawn as external nodes
+const PRIMITIVE_TYPES = new Set( [ 'string', 'integer', 'long', 'double', 'decimal', 'boolean', 'id'
+    , 'date', 'datetime', 'time', 'blob', 'object', 'void', 'list', 'set', 'map' ] );
+
 let folderDelimiter = '/';
 if( process.platform === 'win32' ) {
     folderDelimiter = '\\';
@@ -647,6 +651,7 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
     const minConnections = config.get( 'minConnections', 0 );
     const selectedItemDepth = config.get( 'selectedItemDepth', 0 );
     const showMethods = config.get( 'showMethods', false );
+    const showExternalClasses = config.get( 'showExternalClasses', true );
 
     // resolve project root (handles spaces and Windows URL-encoded paths)
     const path = require( 'path' );
@@ -726,6 +731,55 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
     };
     let linkedNodes = new Set();
     let referencedOnlyCandidates = [];
+    let independentCandidates = [];
+    let externalNodes = new Set();
+    let knownItemNames = new Set();
+    itemTypeMap.forEach( anItemType => ( anItemType.itemsList || [] ).forEach( anItem => {
+        if( anItem ) {
+            knownItemNames.add( anItem.name.toLowerCase() );
+        }
+    } ) );
+
+    // classes outside the project (Apex system classes, managed packages...) referenced by
+    // a parsed item:  Map<lowercase name, { name, direct: Set<kind>, methods: Map<method, Set<kind>> }>
+    const getExternalReferences = anItem => {
+        let externals = new Map();
+        const parsed = anItem.parsedReferences;
+        if( ! showExternalClasses || ! parsed ) {
+            return externals;
+        }
+        const entryFor = key => {
+            const name = parsed.names.get( key ) || key;
+            if( knownItemNames.has( key ) || PRIMITIVE_TYPES.has( key ) || ! /^[A-Z]/.test( name ) ) {
+                return null;
+            }
+            if( ! externals.has( key ) ) {
+                externals.set( key, { name, direct: new Set(), methods: new Map() } );
+            }
+            return externals.get( key );
+        };
+        parsed.direct.forEach( ( kinds, key ) => {
+            const entry = entryFor( key );
+            if( entry ) {
+                kinds.forEach( kind => entry.direct.add( kind ) );
+            }
+        } );
+        parsed.methods.forEach( ( targets, methodName ) => targets.forEach( ( kinds, key ) => {
+            const entry = entryFor( key );
+            if( entry ) {
+                if( ! entry.methods.has( methodName ) ) {
+                    entry.methods.set( methodName, new Set() );
+                }
+                kinds.forEach( kind => entry.methods.get( methodName ).add( kind ) );
+            }
+        } ) );
+        return externals;
+    };
+    const externalNodeText = anEntry => {
+        const node = `ext_${anEntry.name}`.replace( /\W/g, '_' );
+        externalNodes.add( node );
+        return `${node}(${anEntry.name})`;
+    };
     let theSelectedItem = crossReferenceMap.get( selectedItemUniqueName );
 
     // seeds:  the single right-clicked item, or every item of a multi-selection
@@ -822,7 +876,7 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
             if( anItem.referencedCount > 0 ) {
                 referencedOnlyCandidates.push( anItem );
             } else {
-                independentItemList.push( `${anItem.displayName}` );
+                independentCandidates.push( anItem );
             }
         }
 
@@ -872,6 +926,27 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
                 graphDefinition += `${anItem.uniqueName}(${anItem.displayName}) -->|${kind}| `
                                     + `${aReference.uniqueName}(${aReference.displayName})\n`;
                 addEdgeKind( kind );
+            } );
+        } );
+
+        const externalReferences = getExternalReferences( anItem );
+
+        // Class -> external class (method references fold into the class edge
+        // unless methods get their own nodes)
+        externalReferences.forEach( anEntry => {
+            let kinds = new Set( anEntry.direct );
+            if( ! showMethods ) {
+                anEntry.methods.forEach( methodKinds => methodKinds.forEach( kind => kinds.add( kind ) ) );
+            }
+            kinds.forEach( kind => {
+                if( dependencyCount >= dependencyLimit ) {
+                    return;
+                }
+                dependencyCount++;
+                graphDefinition += `${anItem.uniqueName}(${anItem.displayName}) -->|${kind}| `
+                                    + `${externalNodeText( anEntry )}\n`;
+                addEdgeKind( kind );
+                linkedNodes.add( anItem.uniqueName );
             } );
         } );
 
@@ -949,12 +1024,25 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
                     } );
                 } );
             } );
-        }    } );
+
+            // method -> external class
+            externalReferences.forEach( anEntry => anEntry.methods.forEach( ( kinds, methodName ) => {
+                kinds.forEach( kind => drawEdge( declareMethod( anItem, methodName ), kind, externalNodeText( anEntry ) ) );
+            } ) );
+        }
+    } );
 
     // items that are referenced only from OUTSIDE this graph (e.g. a class
     // used only by a flow, in a classes graph) would render as floating
     // edgeless nodes that the layout scatters between connected clusters —
     // list them in their own footer section instead
+    independentCandidates.forEach( anItem => {
+        if( linkedNodes.has( anItem.uniqueName ) ) {
+            return;
+        }
+        independentItemList.push( `${anItem.displayName}` );
+    } );
+
     let externallyUsedList = [];
     referencedOnlyCandidates.forEach( anItem => {
         if( ! linkedNodes.has( anItem.uniqueName ) ) {
@@ -981,6 +1069,12 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
     if( methodNodes.size > 0 ) {
         graphDefinition += `classDef methodNode fill:#f5f5f5,stroke:#777777,stroke-width:1px;\n`
             + `class ${[...methodNodes].join( ',' )} methodNode\n`;
+    }
+
+    // classes from outside the project are drawn grey with a dashed border
+    if( externalNodes.size > 0 ) {
+        graphDefinition += `classDef externalNode fill:#eeeeee,stroke:#9e9e9e,stroke-width:1px,stroke-dasharray: 4 3;\n`
+            + `class ${[...externalNodes].join( ',' )} externalNode\n`;
     }
 
     // draw each kind of edge in its own style

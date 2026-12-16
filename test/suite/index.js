@@ -11,16 +11,21 @@ function run() {
 
 	const testsRoot = path.resolve(__dirname, '..');
 
-	// most tests assert direct class-to-class edges, so they run with method nodes off
+	// most tests assert direct project class-to-class edges, so they run with method
+	// and external class nodes off
 	mocha.suite.beforeAll(async () => {
 		const vscode = require('vscode');
 		await vscode.workspace.getConfiguration('dependencygraphforsf')
 			.update('showMethods', false, vscode.ConfigurationTarget.Global);
+		await vscode.workspace.getConfiguration('dependencygraphforsf')
+			.update('showExternalClasses', false, vscode.ConfigurationTarget.Global);
 	});
 	mocha.suite.afterAll(async () => {
 		const vscode = require('vscode');
 		await vscode.workspace.getConfiguration('dependencygraphforsf')
 			.update('showMethods', undefined, vscode.ConfigurationTarget.Global);
+		await vscode.workspace.getConfiguration('dependencygraphforsf')
+			.update('showExternalClasses', undefined, vscode.ConfigurationTarget.Global);
 	});
 
 	return new Promise((c, e) => {

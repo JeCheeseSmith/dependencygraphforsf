@@ -538,6 +538,56 @@ suite('Apex parser references', () => {
         }
     });
 
+    test('classes outside the project are drawn as external nodes', async () => {
+        const os = require('os');
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'depgraph-'));
+        const vscode = require('vscode');
+        const config = vscode.workspace.getConfiguration('dependencygraphforsf');
+        try {
+            const classes = path.join(root, 'force-app', 'main', 'default', 'classes');
+            fs.mkdirSync(classes, { recursive: true });
+            fs.writeFileSync(path.join(classes, 'SendEmailCalloutMock.cls'),
+                'public class SendEmailCalloutMock implements HttpCalloutMock {\n'
+                + ' public HttpResponse respond(HttpRequest req) {\n'
+                + "  if (req.getEndpoint().startsWith('callout:X')) {\n"
+                + '   return new MockProcessor().createResponse(); }\n'
+                + '  return createSuccess(); }\n'
+                + ' private HttpResponse createSuccess() { HttpResponse r = new HttpResponse();'
+                + " r.setStatusCode(200); String s = 'x'; return r; } }");
+            fs.writeFileSync(path.join(classes, 'MockProcessor.cls'),
+                'public class MockProcessor { public HttpResponse createResponse() { return null; } }');
+            const graphPath = path.join(root, 'dependencyGraph.html');
+
+            await config.update('showExternalClasses', true, vscode.ConfigurationTarget.Global);
+            DependencyGraph.createGraph(root, null, ['--classes']);
+            let graph = fs.readFileSync(graphPath, 'utf8');
+            assert.ok(graph.includes('SendEmailCalloutMock-CLASS(SendEmailCalloutMock CLASS) -->|implements| ext_HttpCalloutMock(HttpCalloutMock)'));
+            assert.ok(graph.includes('-->|calls| ext_HttpResponse(HttpResponse)'));
+            assert.ok(graph.includes('-->|calls| ext_HttpRequest(HttpRequest)'));
+            assert.ok(graph.includes('externalNode'));
+            assert.ok(!graph.includes('ext_String'), 'primitives are not nodes');
+            assert.ok(!graph.includes('ext_req'), 'variables are not nodes');
+
+            await config.update('showMethods', true, vscode.ConfigurationTarget.Global);
+            DependencyGraph.createGraph(root, null, ['--classes']);
+            graph = fs.readFileSync(graphPath, 'utf8');
+            assert.ok(/m_\w*SendEmailCalloutMock\w*_createSuccess -->\|calls\| ext_HttpResponse/.test(graph));
+            assert.ok(/m_\w*SendEmailCalloutMock\w*_respond -->\|uses\| ext_HttpRequest/.test(graph));
+            assert.ok(/m_\w*SendEmailCalloutMock\w*_respond -->\|calls\| m_\w*SendEmailCalloutMock\w*_createSuccess\n/.test(graph));
+            assert.ok(/m_\w*SendEmailCalloutMock\w*_respond -->\|calls\| m_\w*MockProcessor\w*_createResponse\n/.test(graph));
+
+            await config.update('showMethods', false, vscode.ConfigurationTarget.Global);
+            await config.update('showExternalClasses', false, vscode.ConfigurationTarget.Global);
+            DependencyGraph.createGraph(root, null, ['--classes']);
+            graph = fs.readFileSync(graphPath, 'utf8');
+            assert.ok(!graph.includes('ext_'), 'external nodes can be turned off');
+        } finally {
+            await config.update('showMethods', false, vscode.ConfigurationTarget.Global);
+            await config.update('showExternalClasses', false, vscode.ConfigurationTarget.Global);
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     test('graph ignores a class name that only appears in a comment', () => {
         const os = require('os');
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'depgraph-'));

@@ -114,6 +114,11 @@
 					"default": true,
 					"description": "Draw the methods that refer to other items as their own nodes (Class -> method -> referenced item) instead of a single edge from the class. Produces larger graphs."
 				},
+				"dependencygraphforsf.showExternalClasses": {
+					"type": "boolean",
+					"default": true,
+					"description": "Draw classes that are not part of the project (Apex system classes such as HttpRequest, managed package classes...) as grey nodes when they are referenced by an Apex class or trigger."
+				},
 				"dependencygraphforsf.selectedItemDepth": {
 					"type": "integer",
 					"default": 0,
