@@ -20,6 +20,7 @@ const fs = require('fs');
 const DisplayGraph = require('./DisplayGraph.js');
 const { parseApexReferences, CALLS, USES, EXTENDS, IMPLEMENTS, CONTAINS, NESTS } = require('./apexReferences.js');
 const IMPORTS = 'imports';
+const REFERENCE = 'reference';
 
 // how each kind of edge is drawn (calls keeps Mermaid's default arrow)
 const EDGE_KIND_STYLES = new Map( [
@@ -28,7 +29,8 @@ const EDGE_KIND_STYLES = new Map( [
     [ IMPLEMENTS, 'stroke:#d32f2f,stroke-width:2px,stroke-dasharray: 6 4' ],
     [ CONTAINS, 'stroke:#2e7d32,stroke-width:2px' ],
     [ NESTS, 'stroke:#8e24aa,stroke-width:2px,stroke-dasharray: 2 3' ],
-    [ USES, 'stroke:#999999,stroke-width:1px' ]
+    [ USES, 'stroke:#999999,stroke-width:1px' ],
+    [ REFERENCE, 'stroke:#ef6c00,stroke-width:2px' ]
 ] );
 const process = require('process');
 
@@ -719,6 +721,7 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
     let clickBindings = new Map();
     let sObjectNodes = new Set();
     let methodNodes = new Set();
+    let fileNodes = new Set();
     let classItemsByName = new Map();
     crossReferenceMap.forEach( anItem => {
         if( anItem.itemType.type === CLASSType ) {
@@ -912,6 +915,39 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
             linkedNodes.add( anItem.uniqueName );
         }
 
+        // every item is contained in its file
+        if( dependencyCount < dependencyLimit ) {
+            const fileNode = `file_${anItem.uniqueName}`.replace( /\W/g, '_' );
+            dependencyCount++;
+            graphDefinition += `${fileNode}["${require( 'path' ).basename( anItem.filePath )}"] -->|${CONTAINS}| `
+                                + `${anItem.uniqueName}(${anItem.displayName})\n`;
+            addEdgeKind( CONTAINS );
+            fileNodes.add( fileNode );
+            linkedNodes.add( anItem.uniqueName );
+        }
+
+        // classes and triggers get an edge for each sObject they read from or write to
+        if( anItem.itemType.type === CLASSType || anItem.itemType.type === TRIGGERType ) {
+            const { findSObjectReads, findSObjectWrites } = require( './singleClassDependencyGraph.js' );
+            const source = anItem.getItemTextFromFile();
+            const drawSObjectEdge = ( sObject, isRead ) => {
+                if( dependencyCount >= dependencyLimit ) {
+                    return;
+                }
+                dependencyCount++;
+                const sObjectText = `sobj_${sObject}[(${sObject})]`;
+                const itemText = `${anItem.uniqueName}(${anItem.displayName})`;
+                graphDefinition += isRead
+                    ? `${sObjectText} -->|${REFERENCE}| ${itemText}\n`
+                    : `${itemText} -->|${REFERENCE}| ${sObjectText}\n`;
+                addEdgeKind( REFERENCE );
+                sObjectNodes.add( sObject );
+                linkedNodes.add( anItem.uniqueName );
+            };
+            findSObjectReads( source ).forEach( sObject => drawSObjectEdge( sObject, true ) );
+            findSObjectWrites( source, source ).forEach( aWrite => drawSObjectEdge( aWrite.sObject, false ) );
+        }
+
         // prepare Mermaid output for dependencies
         anItem.referencesSet.forEach( aReference => {
             // keep only edges between items that survived the depth filter
@@ -1079,6 +1115,12 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
     if( sObjectNodes.size > 0 && graphDefinition !== '' ) {
         graphDefinition += `classDef sObjectNode fill:lightgreen,stroke-width:1px;\n`
             + `class ${[...sObjectNodes].map( s => 'sobj_' + s ).join( ',' )} sObjectNode\n`;
+    }
+
+    // style file nodes as white boxes with a dashed border
+    if( fileNodes.size > 0 ) {
+        graphDefinition += `classDef fileNode fill:#ffffff,stroke:#2e7d32,stroke-width:1px,stroke-dasharray: 2 2;\n`
+            + `class ${[...fileNodes].join( ',' )} fileNode\n`;
     }
 
     // style method nodes as small grey capsules
