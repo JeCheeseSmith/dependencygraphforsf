@@ -7,6 +7,7 @@ All notable changes to the "dependencygraphforsf" extension will be documented i
 - Documented the SQLite export format, schema, edge-type mapping, and SQLite-only export command
 - SQLite exports now use the combined all-item-types graph, regardless of which graph view is displayed
 - SQLite exports include every item as a node, including items with no dependencies and empty files
+- SQLite exports include Apex SOQL read and DML write relationships to sObject nodes
 
 ## [Released]
 

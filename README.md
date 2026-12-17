@@ -91,6 +91,9 @@ have no source file. Each exported node and edge has a deterministic key, so
 the `Node.key` and `Edge.key` columns can be used to identify records across
 exports. Files are identified by their relative `File.path`.
 
+For Apex classes and triggers, SOQL reads are exported as `sObject -> item`
+`reference` edges and DML writes as `item -> sObject` `reference` edges.
+
 ## Requirements
 
 The metadata must have been downloaded and available locally, e.g. using "SFDX: Retrieve Source from Org". By default the extension looks at the package directories listed in `sfdx-project.json`, or `/force-app/main/default` when that file is absent.

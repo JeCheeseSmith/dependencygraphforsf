@@ -597,7 +597,7 @@ suite('Apex parser references', () => {
             const classes = path.join(root, 'force-app', 'main', 'default', 'classes');
             fs.mkdirSync(classes, { recursive: true });
             fs.writeFileSync(path.join(classes, 'A.cls'),
-                'public class A extends B { public void run() { new B().go(); HttpRequest r; } }');
+                'public class A extends B { public void run() { new B().go(); HttpRequest r; List<Account> rows = [SELECT Id FROM Account]; update rows; } }');
             fs.writeFileSync(path.join(classes, 'B.cls'), 'public virtual class B { public void go() {} }');
 
             await config.update('exportSqlite', true, vscode.ConfigurationTarget.Global);
@@ -620,6 +620,8 @@ suite('Apex parser references', () => {
             assert.ok(edges.includes('force-app/main/default/classes/A.cls#A.run:method->force-app/main/default/classes/B.cls#B.go:method#call'));
             assert.ok(edges.includes('force-app/main/default/classes/A.cls#A:class->force-app/main/default/classes/A.cls#A.run:method#contains'));
             assert.ok(edges.some(key => key.includes('->external:HttpRequest#')));
+            assert.ok(edges.includes('sobject:Account->force-app/main/default/classes/A.cls#A:class#reference'));
+            assert.ok(edges.includes('force-app/main/default/classes/A.cls#A:class->sobject:Account#reference'));
             assert.deepStrictEqual(rows('SELECT COUNT(*) FROM Edge e LEFT JOIN Node n ON n.id = e.targetNodeId WHERE n.id IS NULL'), ['0']);
             assert.deepStrictEqual(rows("SELECT label FROM Node WHERE type = 'symbol:method' AND parentId IS NULL"), []);
             db.close();

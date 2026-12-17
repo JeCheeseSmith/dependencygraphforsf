@@ -2,6 +2,7 @@
 const fs = require( 'fs' );
 const path = require( 'path' );
 const crypto = require( 'crypto' );
+const { findSObjectReads, findSObjectWrites } = require( './singleClassDependencyGraph.js' );
 
 const PLUGIN_ID = 'codegraphy.salesforce';
 
@@ -182,6 +183,18 @@ async function writeSqlite( model, projectFolder, outputFile ) {
     model.items.forEach( anItem => {
         const node = itemNode( anItem );
         addEdgeRow( node.fileKey, node.fileNode, node.key, node.id, 'contains' );
+
+        if( anItem.itemType.type === 'CLASS' || anItem.itemType.type === 'TRIGGER' ) {
+            const source = anItem.getItemTextFromFile();
+            findSObjectReads( source ).forEach( sObject => {
+                const sObjectNode = resolve( { t: 'sobj', name: sObject } );
+                addEdgeRow( sObjectNode.key, sObjectNode.id, node.key, node.id, 'reference' );
+            } );
+            findSObjectWrites( source, source ).forEach( write => {
+                const sObjectNode = resolve( { t: 'sobj', name: write.sObject } );
+                addEdgeRow( node.key, node.id, sObjectNode.key, sObjectNode.id, 'reference' );
+            } );
+        }
     } );
     model.edges.forEach( anEdge => {
         const type = EDGE_TYPES.get( anEdge.kind );
