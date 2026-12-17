@@ -19,6 +19,7 @@ const vscode = require('vscode');
 const DependencyGraph = require('./src/dependencyGraph.js');
 const SingleClassGraph = require('./src/singleClassDependencyGraph.js');
 const SObjectGraph = require('./src/sObjectGraph.js');
+const ApexAstGraph = require('./src/apexAstGraph.js');
 
 // this method is called when your extension is activated
 // your extension is activated the very first time the command is executed
@@ -175,6 +176,17 @@ function activate(context) {
 		SingleClassGraph.createSingleClassGraph( uri.fsPath, folderPath.replace( /%20/g, ' ' ) );
 	}
 
+	let apexAstHandler = ( uri ) => {
+		const filePath = ( uri && uri.fsPath )
+			|| ( vscode.window.activeTextEditor && vscode.window.activeTextEditor.document.uri.fsPath );
+		const folderPath = getFolderPath();
+		if( ! filePath || ! folderPath ) {
+			return;
+		}
+
+		ApexAstGraph.createApexAstGraph( filePath, folderPath.replace( /%20/g, ' ' ) );
+	}
+
 	// The commandId parameter must match the command field in package.json
 	let classHandler = vscode.commands.registerCommand('dependencygraphforsf.graphClasses', graphClassHandler );
 
@@ -198,7 +210,9 @@ function activate(context) {
 
 	let orphansHandler = vscode.commands.registerCommand('dependencygraphforsf.orphansReport', orphansReportHandler );
 
-	context.subscriptions.push( classHandler, triggerHandler, flowHandler
+	let apexAstCommand = vscode.commands.registerCommand('dependencygraphforsf.showApexAst', apexAstHandler );
+
+	context.subscriptions.push( apexAstCommand, classHandler, triggerHandler, flowHandler
 					, lwcHandler, auraHandler, vfHandler, allHandler, itemHandler
 					, classInternalsHandler, sObjectsHandler, orphansHandler );
 }

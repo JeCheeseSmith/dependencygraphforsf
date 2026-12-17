@@ -23,6 +23,7 @@
 		"onCommand:dependencygraphforsf.graphVisualforcePages",
 		"onCommand:dependencygraphforsf.graphItem",
 		"onCommand:dependencygraphforsf.graphClassInternals",
+		"onCommand:dependencygraphforsf.showApexAst",
 		"onCommand:dependencygraphforsf.graphSObjects",
 		"onCommand:dependencygraphforsf.orphansReport"
 	],
@@ -64,6 +65,10 @@
 			{
 				"command": "dependencygraphforsf.graphClassInternals",
 				"title": "Internal dependency graph for this class"
+			},
+			{
+				"command": "dependencygraphforsf.showApexAst",
+				"title": "Show the Apex syntax tree (AST) of this file"
 			},
 			{
 				"command": "dependencygraphforsf.graphSObjects",
@@ -119,6 +124,12 @@
 					"default": true,
 					"description": "Draw classes that are not part of the project (Apex system classes such as HttpRequest, managed package classes...) as grey nodes when they are referenced by an Apex class or trigger."
 				},
+				"dependencygraphforsf.astMaxNodes": {
+					"type": "number",
+					"default": 5000,
+					"minimum": 100,
+					"description": "Maximum number of nodes drawn in the Apex syntax tree (AST) view."
+				},
 				"dependencygraphforsf.selectedItemDepth": {
 					"type": "integer",
 					"default": 0,
@@ -142,6 +153,10 @@
 				{
 					"command": "dependencygraphforsf.graphClassInternals",
 					"when": " resourceExtname == .cls "
+				},
+				{
+					"command": "dependencygraphforsf.showApexAst",
+					"when": " resourceExtname =~ /.trigger|.cls/ "
 				}
 			],
 			"explorer/context": [
@@ -152,6 +167,10 @@
 				{
 					"command": "dependencygraphforsf.graphClassInternals",
 					"when": " resourceExtname == .cls "
+				},
+				{
+					"command": "dependencygraphforsf.showApexAst",
+					"when": " resourceExtname =~ /.trigger|.cls/ "
 				},
 				{
 					"command": "dependencygraphforsf.graphTriggers",

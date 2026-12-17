@@ -588,6 +588,24 @@ suite('Apex parser references', () => {
         }
     });
 
+    test('AST view draws every rule and token of the parse tree', () => {
+        const { buildAstGraph } = require('../../src/apexAstGraph.js');
+        const ast = buildAstGraph("public class A extends B { Integer x; void run() { Util.go('q'); } }", false);
+        assert.strictEqual(ast.errors.length, 0);
+        assert.ok(ast.ruleCount > 10, 'grammar rules are nodes');
+        assert.ok(ast.graphDefinition.includes('("compilationUnit")'), 'root rule');
+        assert.ok(ast.graphDefinition.includes('["Util"]') && ast.graphDefinition.includes('["go"]'), 'tokens are leaves');
+        assert.ok(ast.graphDefinition.includes('["\'q\'"]'), 'string literal token');
+        assert.ok(!ast.graphDefinition.includes('<EOF>'));
+        assert.strictEqual(ast.edgeCount, ast.nodeCount - 1, 'a tree has one edge less than nodes');
+
+        const trigger = buildAstGraph('trigger T on Account (before insert) { Svc.go(); }', true);
+        assert.ok(trigger.graphDefinition.includes('("triggerUnit")'));
+
+        const cut = buildAstGraph('public class A { void run() { Util.go(); } }', false, 10);
+        assert.ok(cut.truncated && cut.nodeCount === 10, 'node limit applies');
+        assert.ok(buildAstGraph('garbage {{{', false).errors.length > 0, 'syntax errors are reported');
+    });
     test('graph ignores a class name that only appears in a comment', () => {
         const os = require('os');
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'depgraph-'));
