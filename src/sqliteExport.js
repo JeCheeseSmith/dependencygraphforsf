@@ -49,7 +49,7 @@ CREATE INDEX Edge_target_type_idx ON Edge(targetNodeId, type);
 const EDGE_TYPES = new Map( [
     [ 'calls', 'call' ], [ 'imports', 'import' ], [ 'extends', 'inherit' ]
     , [ 'implements', 'implements' ], [ 'contains', 'contains' ], [ 'nests', 'contains' ]
-    , [ 'uses', 'reference' ], [ 'on', 'reference' ]
+    , [ 'uses', 'uses' ], [ 'on', 'on' ]
 ] );
 
 const SYMBOL_KINDS = new Map( [

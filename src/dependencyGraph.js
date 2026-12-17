@@ -654,7 +654,7 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
     const sqliteOnly = !!myArgs && myArgs.some( param => param.toLowerCase() === '--sqlite-only' );
     const quietSqlite = !!myArgs && myArgs.some( param => param.toLowerCase() === '--quiet-sqlite' );
     const dependencyLimit = sqliteOnly ? Infinity : config.get( 'dependencyLimit', DEPENDENCY_LIMIT );
-    const minConnections = config.get( 'minConnections', 0 );
+    const minConnections = sqliteOnly ? 0 : config.get( 'minConnections', 0 );
     const selectedItemDepth = config.get( 'selectedItemDepth', 0 );
     const showMethods = config.get( 'showMethods', false );
     const showExternalClasses = config.get( 'showExternalClasses', true );
@@ -1121,8 +1121,9 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
     let selectedItemDisplayName = ( theSelectedItem? theSelectedItem.displayName : null );
 
     if( exportSqlite && ( ! sqliteOnly || graphDefinition !== '' ) ) {
-        if( ! sqliteOnly && ! allTypes ) {
-            // Keep automatic exports independent of the displayed graph scope.
+        if( ! sqliteOnly ) {
+            // Keep automatic exports independent of the displayed graph scope and
+            // of its edge limit (the combined view is also truncated).
             createGraph( projectFolder, null, [ '--all', '--sqlite-only', '--quiet-sqlite' ] );
         } else {
             const outputFile = path.resolve( projectFolder, config.get( 'sqliteFile', 'graph.sqlite' ) );
