@@ -51,6 +51,46 @@ Right click a `.cls` file and select **"Internal dependency graph for this class
 - Cylinder nodes represent sObjects: `read` arrows come from SOQL queries, `write: insert/update/delete/upsert` arrows come from DML statements (including `Database.insert()` style calls).
 - Clicking a method node opens the class file at that method's line in VS Code.
 
+### SQLite export
+
+SQLite export is enabled by default. When a graph is generated, the extension writes
+the graph data to the file configured by `dependencygraphforsf.sqliteFile`
+(`graph.sqlite` by default). The file is replaced on each export. To create the
+SQLite file without opening a diagram, right-click a source folder and select
+**"Export dependency graph to SQLite only (no diagram)"**. This command exports all
+item types and does not apply `dependencyLimit`.
+
+The database contains these tables:
+
+| Table | Purpose |
+|---|---|
+| `File` | Source files referenced by graph items. `path` is relative to the project folder and uses `/` separators. `contentHash` is a SHA-256 hash when the file can be read. |
+| `Node` | Files, symbols, methods, external classes, and sObjects. `fileId` links a node to its source file and `parentId` links methods to their owning symbol. |
+| `Symbol` | Symbol metadata for symbol nodes, including `name`, `kind`, `pluginId`, and `language`. |
+| `Edge` | Directed relationships between nodes. `sourceNodeId` and `targetNodeId` reference `Node`. |
+
+`Node.type` is `file` for file nodes and `symbol:<kind>` for symbols. Supported
+symbol kinds include `class`, `trigger`, `component`, `flow`, `page`, `method`,
+and `sobject`. The Salesforce plugin identifier is `codegraphy.salesforce`.
+
+The graph edge kinds are stored as the following SQLite edge types:
+
+| Graph kind | SQLite `Edge.type` |
+|---|---|
+| `calls` | `call` |
+| `imports` | `import` |
+| `extends` | `inherit` |
+| `implements` | `implements` |
+| `contains`, `nests` | `contains` |
+| `uses`, `on` | `reference` |
+
+Every item has a file node and a symbol node connected by a `contains` edge.
+Methods are also connected to their owning symbol with `contains`. External
+classes and sObjects are included when they are endpoints in the graph; they
+have no source file. Each exported node and edge has a deterministic key, so
+the `Node.key` and `Edge.key` columns can be used to identify records across
+exports. Files are identified by their relative `File.path`.
+
 ## Requirements
 
 The metadata must have been downloaded and available locally, e.g. using "SFDX: Retrieve Source from Org". By default the extension looks at the package directories listed in `sfdx-project.json`, or `/force-app/main/default` when that file is absent.

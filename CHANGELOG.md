@@ -2,6 +2,10 @@
 
 All notable changes to the "dependencygraphforsf" extension will be documented in this file.
 
+## [Unreleased]
+
+- Documented the SQLite export format, schema, edge-type mapping, and SQLite-only export command
+
 ## [Released]
 
 - Initial release 0.0.1
