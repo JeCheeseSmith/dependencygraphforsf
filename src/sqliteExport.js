@@ -68,6 +68,17 @@ function hashOf( filePath ) {
     }
 }
 
+// bundle items point at their main markup file, which may not exist (e.g. an LWC
+// with only a .js file):  fall back to another file of the bundle
+function existingFile( filePath ) {
+    if( fs.existsSync( filePath ) ) {
+        return filePath;
+    }
+    const base = filePath.slice( 0, filePath.length - path.extname( filePath ).length );
+    const candidate = [ '.js', '.cmp', '.ts' ].map( ext => base + ext ).find( aFile => fs.existsSync( aFile ) );
+    return candidate || filePath;
+}
+
 // model:  { items: ItemData[], edges: [{ from, to, kind }] } where from/to are
 // { t: 'item', item } | { t: 'method', owner, name } | { t: 'ext', name } | { t: 'sobj', name }
 async function writeSqlite( model, projectFolder, outputFile ) {
@@ -125,11 +136,12 @@ async function writeSqlite( model, projectFolder, outputFile ) {
 
     // returns [key, nodeId] of the node a graph endpoint stands for
     const itemNode = anItem => {
-        const fileKey = relative( anItem.filePath );
+        const filePath = existingFile( anItem.filePath );
+        const fileKey = relative( filePath );
         const kind = SYMBOL_KINDS.get( anItem.itemType.type ) || 'item';
         const language = LANGUAGES.get( anItem.itemType.type ) || null;
-        const fileId = addFile( anItem.filePath );
-        const fileNode = addNode( fileKey, 'file', path.basename( anItem.filePath ), fileId, null, language );
+        const fileId = addFile( filePath );
+        const fileNode = addNode( fileKey, 'file', path.basename( filePath ), fileId, null, language );
         const key = `${fileKey}#${anItem.name}:${kind}`;
         const id = addSymbol( key, kind, anItem.name, fileId, null, language );
         return { key, id, fileNode, fileKey };

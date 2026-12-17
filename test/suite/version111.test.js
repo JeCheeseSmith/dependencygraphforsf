@@ -647,6 +647,36 @@ suite('Apex parser references', () => {
         }
     });
 
+    test('SQLite export includes items without dependencies as nodes', async () => {
+        const os = require('os');
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'depgraph-'));
+        try {
+            const base = path.join(root, 'force-app', 'main', 'default');
+            fs.mkdirSync(path.join(base, 'classes'), { recursive: true });
+            fs.mkdirSync(path.join(base, 'lwc', 'formatHelper'), { recursive: true });
+            fs.writeFileSync(path.join(base, 'classes', 'A.cls'), 'public class A { B b; }');
+            fs.writeFileSync(path.join(base, 'classes', 'B.cls'), 'public class B {}');
+            fs.writeFileSync(path.join(base, 'classes', 'Lonely.cls'), 'public class Lonely {}');
+            fs.writeFileSync(path.join(base, 'lwc', 'formatHelper', 'formatHelper.js'), 'export function fmt() {}');
+            fs.writeFileSync(path.join(base, 'classes', 'Empty.cls'), '');
+            await DependencyGraph.createGraph(root, null, ['--all', '--sqlite-only']);
+
+            const SQL = await require('sql.js')();
+            const db = new SQL.Database(fs.readFileSync(path.join(root, 'graph.sqlite')));
+            const rows = sql => (db.exec(sql)[0] || { values: [] }).values.map(r => r.join('|'));
+            assert.deepStrictEqual(rows("SELECT label FROM Node WHERE label = 'Empty' AND type = 'symbol:class'"), ['Empty']);
+            assert.deepStrictEqual(rows("SELECT label FROM Node WHERE type = 'symbol:component'"), ['formatHelper']);
+            assert.deepStrictEqual(rows("SELECT path, size FROM File WHERE path LIKE '%formatHelper%'"),
+                ['force-app/main/default/lwc/formatHelper/formatHelper.js|' + 'export function fmt() {}'.length]);
+            assert.deepStrictEqual(rows("SELECT label FROM Node WHERE type = 'symbol:class' AND label = 'Lonely'"), ['Lonely']);
+            assert.deepStrictEqual(rows(
+                "SELECT COUNT(*) FROM Edge e JOIN Node n ON n.id = e.sourceNodeId WHERE n.label = 'formatHelper' AND e.type <> 'contains'"), ['0']);
+            db.close();
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     test('AST view draws every rule and token of the parse tree', () => {
         const { buildAstGraph } = require('../../src/apexAstGraph.js');
         const ast = buildAstGraph("public class A extends B { Integer x; void run() { Util.go('q'); } }", false);

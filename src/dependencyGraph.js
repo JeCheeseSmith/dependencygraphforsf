@@ -546,6 +546,7 @@ function getTextReferenceKinds( anItem, itemText, className ) {
 function scanReferences( sourceCodeFolders, graphType, scanAllTypes ) {
     // scans every item's file contents and builds the cross-reference map
     let crossReferenceMap = new Map();
+    crossReferenceMap.emptyItems = [];
 
     itemTypeMap.forEach( ( itemType ) => {
         // create item data for each item type from the files
@@ -562,6 +563,8 @@ function scanReferences( sourceCodeFolders, graphType, scanAllTypes ) {
 
             let itemText = currentItem.getItemTextFromFile();
             if( ! itemText ) {
+                // not drawn, but still exported to SQLite
+                crossReferenceMap.emptyItems.push( currentItem );
                 return;
             }
 
@@ -649,6 +652,7 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
     const config = vscode.workspace.getConfiguration( 'dependencygraphforsf' );
     // --sqlite-only:  write the SQLite file without drawing the Mermaid graph (no edge limit)
     const sqliteOnly = !!myArgs && myArgs.some( param => param.toLowerCase() === '--sqlite-only' );
+    const quietSqlite = !!myArgs && myArgs.some( param => param.toLowerCase() === '--quiet-sqlite' );
     const dependencyLimit = sqliteOnly ? Infinity : config.get( 'dependencyLimit', DEPENDENCY_LIMIT );
     const minConnections = config.get( 'minConnections', 0 );
     const selectedItemDepth = config.get( 'selectedItemDepth', 0 );
@@ -1116,18 +1120,24 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
 
     let selectedItemDisplayName = ( theSelectedItem? theSelectedItem.displayName : null );
 
-    if( exportSqlite && graphDefinition !== '' ) {
-        const outputFile = path.resolve( projectFolder, config.get( 'sqliteFile', 'graph.sqlite' ) );
-        const items = [...crossReferenceMap.values()].filter( anItem => ! includedSet || includedSet.has( anItem ) );
-        const written = require( './sqliteExport.js' ).writeSqlite( { items, edges: exportEdges }, projectFolder, outputFile );
-        written.then( counts => {
-                if( sqliteOnly ) {
-                    vscode.window.showInformationMessage( `Dependency Graph: wrote ${counts.nodes} nodes and ${counts.edges} edges to ${outputFile}` );
-                }
-            } )
-            .catch( error => vscode.window.showErrorMessage( `Dependency Graph: SQLite export failed: ${error.message}` ) );
-        if( sqliteOnly ) {
-            return written;
+    if( exportSqlite && ( ! sqliteOnly || graphDefinition !== '' ) ) {
+        if( ! sqliteOnly && ! allTypes ) {
+            // Keep automatic exports independent of the displayed graph scope.
+            createGraph( projectFolder, null, [ '--all', '--sqlite-only', '--quiet-sqlite' ] );
+        } else {
+            const outputFile = path.resolve( projectFolder, config.get( 'sqliteFile', 'graph.sqlite' ) );
+            const items = [...crossReferenceMap.values()].filter( anItem => ! includedSet || includedSet.has( anItem ) )
+                .concat( includedSet ? [] : crossReferenceMap.emptyItems );
+            const written = require( './sqliteExport.js' ).writeSqlite( { items, edges: exportEdges }, projectFolder, outputFile );
+            written.then( counts => {
+                    if( sqliteOnly && ! quietSqlite ) {
+                        vscode.window.showInformationMessage( `Dependency Graph: wrote ${counts.nodes} nodes and ${counts.edges} edges to ${outputFile}` );
+                    }
+                } )
+                .catch( error => vscode.window.showErrorMessage( `Dependency Graph: SQLite export failed: ${error.message}` ) );
+            if( sqliteOnly ) {
+                return written;
+            }
         }
     } else if( sqliteOnly ) {
         vscode.window.showInformationMessage( 'Dependency Graph: nothing to export.' );

@@ -54,7 +54,7 @@ Right click a `.cls` file and select **"Internal dependency graph for this class
 ### SQLite export
 
 SQLite export is enabled by default. When a graph is generated, the extension writes
-the graph data to the file configured by `dependencygraphforsf.sqliteFile`
+the combined all-item-types graph data to the file configured by `dependencygraphforsf.sqliteFile`
 (`graph.sqlite` by default). The file is replaced on each export. To create the
 SQLite file without opening a diagram, right-click a source folder and select
 **"Export dependency graph to SQLite only (no diagram)"**. This command exports all
@@ -84,7 +84,7 @@ The graph edge kinds are stored as the following SQLite edge types:
 | `contains`, `nests` | `contains` |
 | `uses`, `on` | `reference` |
 
-Every item has a file node and a symbol node connected by a `contains` edge.
+Every item has a file node and a symbol node connected by a `contains` edge, including items with no dependencies and empty files.
 Methods are also connected to their owning symbol with `contains`. External
 classes and sObjects are included when they are endpoints in the graph; they
 have no source file. Each exported node and edge has a deterministic key, so
