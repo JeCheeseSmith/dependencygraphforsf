@@ -22,6 +22,7 @@
 		"onCommand:dependencygraphforsf.graphAuraComponents",
 		"onCommand:dependencygraphforsf.graphVisualforcePages",
 		"onCommand:dependencygraphforsf.graphItem",
+		"onCommand:dependencygraphforsf.exportSqlite",
 		"onCommand:dependencygraphforsf.graphClassInternals",
 		"onCommand:dependencygraphforsf.showApexAst",
 		"onCommand:dependencygraphforsf.graphSObjects",
@@ -53,6 +54,10 @@
 			{
 				"command": "dependencygraphforsf.graphVisualforcePages",
 				"title": "Dependency graph for Visualforce Pages"
+			},
+			{
+				"command": "dependencygraphforsf.exportSqlite",
+				"title": "Export dependency graph to SQLite only (no diagram)"
 			},
 			{
 				"command": "dependencygraphforsf.graphAll",
@@ -212,6 +217,10 @@
 				},
 				{
 					"command": "dependencygraphforsf.graphAll",
+					"when": "explorerResourceIsFolder"
+				},
+				{
+					"command": "dependencygraphforsf.exportSqlite",
 					"when": "explorerResourceIsFolder"
 				},
 				{

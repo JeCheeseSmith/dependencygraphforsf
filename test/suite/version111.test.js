@@ -631,6 +631,22 @@ suite('Apex parser references', () => {
         }
     });
 
+    test('--sqlite-only writes the SQLite file without rendering the diagram', async () => {
+        const os = require('os');
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'depgraph-'));
+        try {
+            const classes = path.join(root, 'force-app', 'main', 'default', 'classes');
+            fs.mkdirSync(classes, { recursive: true });
+            fs.writeFileSync(path.join(classes, 'A.cls'), 'public class A { B b; }');
+            fs.writeFileSync(path.join(classes, 'B.cls'), 'public class B {}');
+            await DependencyGraph.createGraph(root, null, ['--all', '--sqlite-only']);
+            assert.ok(fs.existsSync(path.join(root, 'graph.sqlite')));
+            assert.ok(!fs.existsSync(path.join(root, 'dependencyGraph.html')));
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     test('AST view draws every rule and token of the parse tree', () => {
         const { buildAstGraph } = require('../../src/apexAstGraph.js');
         const ast = buildAstGraph("public class A extends B { Integer x; void run() { Util.go('q'); } }", false);

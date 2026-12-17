@@ -647,12 +647,14 @@ function scanReferences( sourceCodeFolders, graphType, scanAllTypes ) {
 function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = null ) {
 
     const config = vscode.workspace.getConfiguration( 'dependencygraphforsf' );
-    const dependencyLimit = config.get( 'dependencyLimit', DEPENDENCY_LIMIT );
+    // --sqlite-only:  write the SQLite file without drawing the Mermaid graph (no edge limit)
+    const sqliteOnly = !!myArgs && myArgs.some( param => param.toLowerCase() === '--sqlite-only' );
+    const dependencyLimit = sqliteOnly ? Infinity : config.get( 'dependencyLimit', DEPENDENCY_LIMIT );
     const minConnections = config.get( 'minConnections', 0 );
     const selectedItemDepth = config.get( 'selectedItemDepth', 0 );
     const showMethods = config.get( 'showMethods', false );
     const showExternalClasses = config.get( 'showExternalClasses', true );
-    const exportSqlite = config.get( 'exportSqlite', true );
+    const exportSqlite = sqliteOnly || config.get( 'exportSqlite', true );
 
     // resolve project root (handles spaces and Windows URL-encoded paths)
     const path = require( 'path' );
@@ -1117,8 +1119,19 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
     if( exportSqlite && graphDefinition !== '' ) {
         const outputFile = path.resolve( projectFolder, config.get( 'sqliteFile', 'graph.sqlite' ) );
         const items = [...crossReferenceMap.values()].filter( anItem => ! includedSet || includedSet.has( anItem ) );
-        require( './sqliteExport.js' ).writeSqlite( { items, edges: exportEdges }, projectFolder, outputFile )
+        const written = require( './sqliteExport.js' ).writeSqlite( { items, edges: exportEdges }, projectFolder, outputFile );
+        written.then( counts => {
+                if( sqliteOnly ) {
+                    vscode.window.showInformationMessage( `Dependency Graph: wrote ${counts.nodes} nodes and ${counts.edges} edges to ${outputFile}` );
+                }
+            } )
             .catch( error => vscode.window.showErrorMessage( `Dependency Graph: SQLite export failed: ${error.message}` ) );
+        if( sqliteOnly ) {
+            return written;
+        }
+    } else if( sqliteOnly ) {
+        vscode.window.showInformationMessage( 'Dependency Graph: nothing to export.' );
+        return;
     }
 
     DisplayGraph.displayGraph( graphDefinition, graphTypeDescription, projectFolder

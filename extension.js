@@ -77,6 +77,14 @@ function activate(context) {
 
 		DependencyGraph.createGraph( folderPath, null, [ '--all' ] );
 	}
+	let exportSqliteHandler = () => {
+		let folderPath = getFolderPath();
+		if( ! folderPath ) {
+			return;
+		}
+
+		DependencyGraph.createGraph( folderPath, null, [ '--all', '--sqlite-only' ] );
+	}
 	let graphVFHandler = () => {
 		let folderPath = getFolderPath();
 		if( ! folderPath ) {
@@ -202,6 +210,8 @@ function activate(context) {
 
 	let allHandler = vscode.commands.registerCommand('dependencygraphforsf.graphAll', graphAllHandler );
 
+	let sqliteHandler = vscode.commands.registerCommand('dependencygraphforsf.exportSqlite', exportSqliteHandler );
+
 	let itemHandler = vscode.commands.registerCommand('dependencygraphforsf.graphItem', graphItemHandler );
 
 	let classInternalsHandler = vscode.commands.registerCommand('dependencygraphforsf.graphClassInternals', graphClassInternalsHandler );
@@ -213,7 +223,7 @@ function activate(context) {
 	let apexAstCommand = vscode.commands.registerCommand('dependencygraphforsf.showApexAst', apexAstHandler );
 
 	context.subscriptions.push( apexAstCommand, classHandler, triggerHandler, flowHandler
-					, lwcHandler, auraHandler, vfHandler, allHandler, itemHandler
+					, lwcHandler, auraHandler, vfHandler, allHandler, sqliteHandler, itemHandler
 					, classInternalsHandler, sObjectsHandler, orphansHandler );
 }
 

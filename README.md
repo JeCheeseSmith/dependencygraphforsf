@@ -65,7 +65,7 @@ Open Settings → Extensions → DependencyGraphForSF (or search for `dependency
 | `dependencygraphforsf.renderIn` | `webview` | Where to display the graph: `webview` opens an editor tab inside VS Code; `browser` writes `dependencyGraph.html` to the project root and opens the default browser. |
 | `dependencygraphforsf.showExternalClasses` | `true` | Draw classes outside the project (e.g. `HttpRequest`, `HttpResponse`, managed package classes) referenced by Apex as grey dashed nodes. Primitives (`String`, `Integer`, ...) and collections (`List`, `Set`, `Map`) are left out. |
 | `dependencygraphforsf.exportSqlite` | `true` | Also write each generated graph to a SQLite file (tables `File`, `Node`, `Symbol`, `Edge`). Edge types: `call`, `import`, `inherit`, `implements`, `contains`, `reference`. |
-| `dependencygraphforsf.sqliteFile` | `graph.sqlite` | Output path of the SQLite file, relative to the project folder. |
+| `dependencygraphforsf.sqliteFile` | `graph.sqlite` | Output path of the SQLite file, relative to the project folder. The command "Export dependency graph to SQLite only (no diagram)" (folder context menu) writes it for all item types without rendering the diagram and ignores `dependencyLimit`. |
 | `dependencygraphforsf.astMaxNodes` | `5000` | Maximum number of nodes drawn in the Apex syntax tree (AST) view. |
 | `dependencygraphforsf.showMethods` | `true` | Draw methods as nodes (Class → method → method/Class); `false` gives plain class-to-class edges. |
 | `dependencygraphforsf.selectedItemDepth` | `0` | How many hops away from the selected item to include. `0` is unlimited (recursive); `1` shows only direct dependencies/dependents. |
