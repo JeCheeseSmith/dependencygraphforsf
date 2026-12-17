@@ -588,6 +588,49 @@ suite('Apex parser references', () => {
         }
     });
 
+    test('graph is written to a SQLite file', async () => {
+        const os = require('os');
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'depgraph-'));
+        const vscode = require('vscode');
+        const config = vscode.workspace.getConfiguration('dependencygraphforsf');
+        try {
+            const classes = path.join(root, 'force-app', 'main', 'default', 'classes');
+            fs.mkdirSync(classes, { recursive: true });
+            fs.writeFileSync(path.join(classes, 'A.cls'),
+                'public class A extends B { public void run() { new B().go(); HttpRequest r; } }');
+            fs.writeFileSync(path.join(classes, 'B.cls'), 'public virtual class B { public void go() {} }');
+
+            await config.update('exportSqlite', true, vscode.ConfigurationTarget.Global);
+            await config.update('showMethods', true, vscode.ConfigurationTarget.Global);
+            await config.update('showExternalClasses', true, vscode.ConfigurationTarget.Global);
+            DependencyGraph.createGraph(root, null, ['--classes']);
+            const dbFile = path.join(root, 'graph.sqlite');
+            for (let i = 0; i < 100 && !fs.existsSync(dbFile); i++) {
+                await new Promise(resolve => setTimeout(resolve, 50));
+            }
+
+            const SQL = await require('sql.js')();
+            const db = new SQL.Database(fs.readFileSync(dbFile));
+            const rows = sql => (db.exec(sql)[0] || { values: [] }).values.map(r => r.join('|'));
+            assert.deepStrictEqual(rows('SELECT path FROM File ORDER BY path'),
+                ['force-app/main/default/classes/A.cls', 'force-app/main/default/classes/B.cls']);
+            const edges = rows('SELECT key FROM Edge');
+            assert.ok(edges.includes('force-app/main/default/classes/A.cls->force-app/main/default/classes/A.cls#A:class#contains'));
+            assert.ok(edges.includes('force-app/main/default/classes/A.cls#A:class->force-app/main/default/classes/B.cls#B:class#inherit'));
+            assert.ok(edges.includes('force-app/main/default/classes/A.cls#A.run:method->force-app/main/default/classes/B.cls#B.go:method#call'));
+            assert.ok(edges.includes('force-app/main/default/classes/A.cls#A:class->force-app/main/default/classes/A.cls#A.run:method#contains'));
+            assert.ok(edges.some(key => key.includes('->external:HttpRequest#')));
+            assert.deepStrictEqual(rows('SELECT COUNT(*) FROM Edge e LEFT JOIN Node n ON n.id = e.targetNodeId WHERE n.id IS NULL'), ['0']);
+            assert.deepStrictEqual(rows("SELECT label FROM Node WHERE type = 'symbol:method' AND parentId IS NULL"), []);
+            db.close();
+        } finally {
+            await config.update('exportSqlite', false, vscode.ConfigurationTarget.Global);
+            await config.update('showMethods', false, vscode.ConfigurationTarget.Global);
+            await config.update('showExternalClasses', false, vscode.ConfigurationTarget.Global);
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     test('AST view draws every rule and token of the parse tree', () => {
         const { buildAstGraph } = require('../../src/apexAstGraph.js');
         const ast = buildAstGraph("public class A extends B { Integer x; void run() { Util.go('q'); } }", false);

@@ -19,9 +19,13 @@ function run() {
 			.update('showMethods', false, vscode.ConfigurationTarget.Global);
 		await vscode.workspace.getConfiguration('dependencygraphforsf')
 			.update('showExternalClasses', false, vscode.ConfigurationTarget.Global);
+		await vscode.workspace.getConfiguration('dependencygraphforsf')
+			.update('exportSqlite', false, vscode.ConfigurationTarget.Global);
 	});
 	mocha.suite.afterAll(async () => {
 		const vscode = require('vscode');
+		await vscode.workspace.getConfiguration('dependencygraphforsf')
+			.update('exportSqlite', undefined, vscode.ConfigurationTarget.Global);
 		await vscode.workspace.getConfiguration('dependencygraphforsf')
 			.update('showMethods', undefined, vscode.ConfigurationTarget.Global);
 		await vscode.workspace.getConfiguration('dependencygraphforsf')

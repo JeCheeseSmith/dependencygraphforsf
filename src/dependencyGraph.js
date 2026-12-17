@@ -652,6 +652,7 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
     const selectedItemDepth = config.get( 'selectedItemDepth', 0 );
     const showMethods = config.get( 'showMethods', false );
     const showExternalClasses = config.get( 'showExternalClasses', true );
+    const exportSqlite = config.get( 'exportSqlite', true );
 
     // resolve project root (handles spaces and Windows URL-encoded paths)
     const path = require( 'path' );
@@ -730,6 +731,9 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
         edgeIndexesByKind.get( kind ).push( edgeCount++ );
     };
     let linkedNodes = new Set();
+    // edges drawn, kept for the SQLite export:  { from, to, kind } with typed endpoints
+    let exportEdges = [];
+    let methodEnds = new Map();
     let referencedOnlyCandidates = [];
     let independentCandidates = [];
     let externalNodes = new Set();
@@ -898,6 +902,7 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
             sObjectNodes.add( sObject );
             graphDefinition += `${anItem.uniqueName}(${anItem.displayName}) -->|on| sobj_${sObject}[(${sObject})]\n`;
             edgeCount++;
+            exportEdges.push( { from: { t: 'item', item: anItem }, to: { t: 'sobj', name: sObject }, kind: 'on' } );
             linkedNodes.add( anItem.uniqueName );
         }
 
@@ -926,6 +931,7 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
                 graphDefinition += `${anItem.uniqueName}(${anItem.displayName}) -->|${kind}| `
                                     + `${aReference.uniqueName}(${aReference.displayName})\n`;
                 addEdgeKind( kind );
+                exportEdges.push( { from: { t: 'item', item: anItem }, to: { t: 'item', item: aReference }, kind } );
             } );
         } );
 
@@ -946,6 +952,7 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
                 graphDefinition += `${anItem.uniqueName}(${anItem.displayName}) -->|${kind}| `
                                     + `${externalNodeText( anEntry )}\n`;
                 addEdgeKind( kind );
+                exportEdges.push( { from: { t: 'item', item: anItem }, to: { t: 'ext', name: anEntry.name }, kind } );
                 linkedNodes.add( anItem.uniqueName );
             } );
         } );
@@ -961,6 +968,8 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
                     graphDefinition += `${anOwner.uniqueName}(${anOwner.displayName}) -->|${CONTAINS}| `
                                         + `${methodNode}(["${anOwner.name}.${methodName}()"])\n`;
                     addEdgeKind( CONTAINS );
+                    methodEnds.set( methodNode, { t: 'method', owner: anOwner, name: methodName } );
+                    exportEdges.push( { from: { t: 'item', item: anOwner }, to: methodEnds.get( methodNode ), kind: CONTAINS } );
                     methodNodes.add( methodNode );
                     linkedNodes.add( anOwner.uniqueName );
                     clickBindings.set( anOwner.uniqueName, anOwner.filePath );
@@ -969,13 +978,14 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
             };
             const hasMethod = ( anOwner, methodName ) => anOwner.parsedReferences
                 && anOwner.parsedReferences.declared.some( aName => aName.toLowerCase() === methodName.toLowerCase() );
-            const drawEdge = ( fromNode, kind, toText ) => {
+            const drawEdge = ( fromNode, kind, toText, toEnd = methodEnds.get( toText ) ) => {
                 if( dependencyCount >= dependencyLimit ) {
                     return;
                 }
                 dependencyCount++;
                 graphDefinition += `${fromNode} -->|${kind}| ${toText}\n`;
                 addEdgeKind( kind );
+                exportEdges.push( { from: methodEnds.get( fromNode ), to: toEnd, kind } );
             };
 
             parsed.declared.forEach( methodName => declareMethod( anItem, methodName ) );
@@ -1020,14 +1030,14 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
                         linkedNodes.add( aReference.uniqueName );
                         clickBindings.set( aReference.uniqueName, aReference.filePath );
                         drawEdge( declareMethod( anItem, methodName ), kind
-                            , `${aReference.uniqueName}(${aReference.displayName})` );
+                            , `${aReference.uniqueName}(${aReference.displayName})`, { t: 'item', item: aReference } );
                     } );
                 } );
             } );
 
             // method -> external class
             externalReferences.forEach( anEntry => anEntry.methods.forEach( ( kinds, methodName ) => {
-                kinds.forEach( kind => drawEdge( declareMethod( anItem, methodName ), kind, externalNodeText( anEntry ) ) );
+                kinds.forEach( kind => drawEdge( declareMethod( anItem, methodName ), kind, externalNodeText( anEntry ), { t: 'ext', name: anEntry.name } ) );
             } ) );
         }
     } );
@@ -1103,6 +1113,13 @@ function createGraph( projectFolder, selectedItem, myArgs, multiSelectedItems = 
                                                     , listByType, selectedSeedItems );
 
     let selectedItemDisplayName = ( theSelectedItem? theSelectedItem.displayName : null );
+
+    if( exportSqlite && graphDefinition !== '' ) {
+        const outputFile = path.resolve( projectFolder, config.get( 'sqliteFile', 'graph.sqlite' ) );
+        const items = [...crossReferenceMap.values()].filter( anItem => ! includedSet || includedSet.has( anItem ) );
+        require( './sqliteExport.js' ).writeSqlite( { items, edges: exportEdges }, projectFolder, outputFile )
+            .catch( error => vscode.window.showErrorMessage( `Dependency Graph: SQLite export failed: ${error.message}` ) );
+    }
 
     DisplayGraph.displayGraph( graphDefinition, graphTypeDescription, projectFolder
                             , styleSheetList, selectedItemDisplayName, independentItemList

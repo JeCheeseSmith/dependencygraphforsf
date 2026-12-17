@@ -124,6 +124,16 @@
 					"default": true,
 					"description": "Draw classes that are not part of the project (Apex system classes such as HttpRequest, managed package classes...) as grey nodes when they are referenced by an Apex class or trigger."
 				},
+				"dependencygraphforsf.exportSqlite": {
+					"type": "boolean",
+					"default": true,
+					"description": "Also write every generated graph to a SQLite file (File, Node, Symbol and Edge tables) in the project folder."
+				},
+				"dependencygraphforsf.sqliteFile": {
+					"type": "string",
+					"default": "graph.sqlite",
+					"description": "Path of the SQLite output file, relative to the project folder (or absolute)."
+				},
 				"dependencygraphforsf.astMaxNodes": {
 					"type": "number",
 					"default": 5000,
@@ -234,6 +244,7 @@
 	"homepage": "https://www.linkedin.com/in/fernandofernandez1/",
 	"publisher": "FERNANDOFERNANDEZ",
 	"dependencies": {
-		"apex-parser": "^2.17.0"
+		"apex-parser": "^2.17.0",
+		"sql.js": "^1.17.0"
 	}
 }
